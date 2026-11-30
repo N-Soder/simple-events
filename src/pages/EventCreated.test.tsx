@@ -9,7 +9,6 @@ const renderCreated = (notice: EmailNotice | null, state: unknown = null) => {
   return render(
     <MemoryRouter
       initialEntries={[{ pathname: "/created", search: "?id=e1&token=t1", state }]}
-      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <EventCreated />
     </MemoryRouter>,
@@ -40,7 +39,6 @@ describe("EventCreated email notice", () => {
     render(
       <MemoryRouter
         initialEntries={[{ pathname: "/created", search: "?id=e1&token=t1", state: { email: { address: "ada@example.com", status: "sent" } } }]}
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
         <EventCreated />
       </MemoryRouter>,

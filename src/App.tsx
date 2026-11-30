@@ -27,7 +27,7 @@ const PageFallback = () => (
 const App = () => (
   <TooltipProvider>
     <Toaster />
-    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <BrowserRouter>
       <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />

@@ -18,7 +18,7 @@ const Created = () => <pre data-testid="created-state">{JSON.stringify(useLocati
 
 const renderCreate = () =>
   render(
-    <MemoryRouter initialEntries={["/create"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={["/create"]}>
       <Routes>
         <Route path="/create" element={<CreateEvent />} />
         <Route path="/created" element={<Created />} />

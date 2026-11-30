@@ -6,7 +6,7 @@ import CreateEvent from "./CreateEvent";
 describe("CreateEvent sections", () => {
   it("presents the creation flow as four named sections in order", () => {
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <CreateEvent />
       </MemoryRouter>,
     );
@@ -23,7 +23,7 @@ describe("CreateEvent sections", () => {
 
   it("keeps each optional section independently discoverable", () => {
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <CreateEvent />
       </MemoryRouter>,
     );
@@ -43,7 +43,7 @@ describe("CreateEvent sections", () => {
 
   it("keeps the create action in normal flow on desktop without losing its mobile sticky treatment", () => {
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <CreateEvent />
       </MemoryRouter>,
     );
