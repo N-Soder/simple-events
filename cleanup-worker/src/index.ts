@@ -1,5 +1,6 @@
 import { deleteUploadIfUnreferenced, uploadKeyOf } from "../../server/banners";
 import { purgeOldSends } from "../../server/email/limits";
+import { purgeRateLimits } from "../../server/rateLimit";
 
 interface Env {
   DB: D1Database;
@@ -25,6 +26,8 @@ async function runCleanup(env: Env): Promise<void> {
   await sweepOrphanedBanners(env);
   const purged = await purgeOldSends(env.DB);
   if (purged > 0) console.log(`Cleanup complete: purged ${purged} email send record(s).`);
+  const counters = await purgeRateLimits(env.DB);
+  if (counters > 0) console.log(`Cleanup complete: purged ${counters} rate limit counter(s).`);
 }
 
 async function deleteExpiredEvents(env: Env): Promise<void> {

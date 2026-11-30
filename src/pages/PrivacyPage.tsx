@@ -40,6 +40,12 @@ const PrivacyPage = () => (
           <li>the private key behind their own edit link</li>
         </List>
         <p>We don’t store email addresses, payment details, or your IP address with an event or a reply.</p>
+        <p>
+          To stop password guessing and spam, we count some requests (creating an event, uploading an image, replying,
+          asking for an email, and trying an event password) by the internet connection they come from. Instead of your
+          IP address, the count is kept under a scrambled fingerprint of it, made with a random key that changes every
+          day. The fingerprint and the key are normally deleted within 48 hours.
+        </p>
       </Section>
 
       <Section title="Email addresses">
@@ -91,7 +97,7 @@ const PrivacyPage = () => (
           <li>Straight away, if the host deletes the event from its dashboard.</li>
           <li>A guest can cancel their reply from their edit link. The reply is kept, marked as cancelled, until the event is deleted, and their bring-list items are released. A host can remove any reply.</li>
         </List>
-        <p>Cloudflare’s database recovery backups may still hold deleted data for up to 30 days before it’s gone for good.</p>
+        <p>Cloudflare’s database recovery backups may still hold deleted data, including those fingerprints and keys, for up to 30 days before it’s gone for good.</p>
       </Section>
 
       <Section title="Removal requests and questions">
@@ -103,7 +109,7 @@ const PrivacyPage = () => (
       </Section>
 
       <p className="mt-12 text-sm text-muted-foreground">
-        Last updated 10 October 2026. This is a plain-language notice, not legal advice.
+        Last updated 30 November 2026. This is a plain-language notice, not legal advice.
       </p>
     </article>
   </main>

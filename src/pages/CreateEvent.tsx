@@ -26,6 +26,7 @@ import { normalizeUrl } from "@/lib/url";
 import { messageForMode, OPEN_LIST_MESSAGE, type BringListMode } from "@/lib/bringList";
 import EmailField, { type EmailFieldHandle } from "@/components/EmailField";
 import { useEmailConfig } from "@/hooks/use-email-config";
+import { isPasswordTooShort, PASSWORD_HINT, PASSWORD_TOO_SHORT } from "@/lib/password";
 import { isValidEmail, rememberEmailNotice } from "@/lib/email";
 
 const schema = z.object({
@@ -108,8 +109,10 @@ const Index = () => {
   const onSubmit = async (data: FormData) => {
     // A switched-on password with nothing typed would otherwise create an open
     // event without saying so.
-    if (requirePassword && !data.password?.trim()) {
-      setError("password", { message: "Enter a password, or turn the password off." });
+    if (requirePassword && isPasswordTooShort(data.password ?? "")) {
+      setError("password", {
+        message: data.password?.trim() ? PASSWORD_TOO_SHORT : "Enter a password, or turn the password off.",
+      });
       setAccessOpen(true);
       window.setTimeout(() => document.getElementById("password")?.focus(), 0);
       return;
@@ -351,8 +354,9 @@ const Index = () => {
                 </div>
                 {requirePassword && (
                   <div className="mt-3 space-y-3">
-                    <Input id="password" type="password" placeholder="A simple password for guests" {...register("password")} aria-invalid={!!errors.password} />
-                    {errors.password && <p className="field-error">{errors.password.message}</p>}
+                    <Input id="password" type="password" placeholder="A simple password for guests" {...register("password")} aria-invalid={!!errors.password} aria-describedby={errors.password ? "password-hint password-error" : "password-hint"} />
+                    <p id="password-hint" className="text-xs text-muted-foreground">{PASSWORD_HINT}</p>
+                    {errors.password && <p id="password-error" className="field-error">{errors.password.message}</p>}
                     <div className="flex items-center justify-between gap-4 rounded-md border border-border px-4 py-3">
                       <div>
                         <Label htmlFor="embed-password" className="cursor-pointer">Put it in the guest link</Label>

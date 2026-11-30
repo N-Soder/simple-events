@@ -68,6 +68,7 @@ import {
 import { DEFAULT_DURATION_HOURS } from "@/lib/ics";
 import { getMyEvent, removeMyEvent, RETENTION_DAYS, saveMyEvent, setMyEventGuestLink } from "@/lib/myEvents";
 import { detectTimeZone } from "@/lib/timezone";
+import { isPasswordTooShort, PASSWORD_HINT, PASSWORD_TOO_SHORT } from "@/lib/password";
 import { normalizeUrl } from "@/lib/url";
 
 interface EventData {
@@ -238,6 +239,11 @@ const AdminPage = () => {
     }
     if (requirePassword && !data.event.has_password && !newPassword.trim()) {
       setPasswordError("Enter a password, or turn the password off.");
+      setAccessOpen(true);
+      return;
+    }
+    if (requirePassword && newPassword.trim() && isPasswordTooShort(newPassword)) {
+      setPasswordError(PASSWORD_TOO_SHORT);
       setAccessOpen(true);
       return;
     }
@@ -969,8 +975,9 @@ const AdminPage = () => {
                       value={newPassword}
                       onChange={(e) => { setNewPassword(e.target.value); setPasswordError(null); }}
                       aria-invalid={!!passwordError}
-                      aria-describedby={passwordError ? "admin-password-error" : undefined}
+                      aria-describedby={passwordError ? "admin-password-hint admin-password-error" : "admin-password-hint"}
                     />
+                    <p id="admin-password-hint" className="text-xs text-muted-foreground">{PASSWORD_HINT}</p>
                     {passwordError && <p id="admin-password-error" className="field-error">{passwordError}</p>}
                     {newPassword.trim() && (
                       <div className="flex items-center justify-between gap-4 rounded-md border border-border px-4 py-3">

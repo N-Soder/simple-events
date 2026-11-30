@@ -101,7 +101,8 @@ unless the deployment is configured to send (see `GET /api/config`).
   address, 50 per event, and `EMAIL_DAILY_CAP` overall (default 80, which leaves
   headroom on Resend's free tier of 100 a day). A failed check or a full cap
   never blocks the event or RSVP: it is saved, only the email is skipped, and the
-  page shows the links to copy instead. The Turnstile script is loaded only once
+  page shows the links to copy instead. Each IP is also held to 20 emails a day
+  (see "Rate limits" under Security notes). The Turnstile script is loaded only once
   someone types an address.
 
 ## Tech stack
@@ -146,7 +147,7 @@ npm run test:api   # API tests only
 The API tests (`test/api/`) run the real Pages Function inside workerd with a
 local D1 and R2 and the migrations applied, via
 `@cloudflare/vitest-pool-workers`. They cover access control, guest-visibility
-redaction, passwords, bring-list slot caps, the banner ownership rules, and optional email
+redaction, passwords, rate limits, bring-list slot caps, the banner ownership rules, and optional email
 (with Resend and Turnstile stubbed at `fetch`).
 
 ### Running the Pages Functions locally
@@ -226,6 +227,10 @@ npx wrangler d1 migrations apply simple-events-preview --remote --env preview
 If you fork this project, create your own pair (`npx wrangler d1 create` and
 `npx wrangler r2 bucket create`) and put their names and ID in that section.
 
+Migration `0009` adds the rate limit tables. It must be applied to both, and the
+cleanup worker redeployed (step 5) so the counters are purged. Until it is
+applied the limits are off: the limiter logs the error and lets requests through.
+
 **3. Create the R2 bucket** (optional, for banner images)
 
 ```bash
@@ -302,27 +307,59 @@ triggers on the cleanup worker. Without it, a broken cleanup fails silently.
   changing or removing the password invalidates every token issued before.
   Events created before this change hold bcrypt hashes; each is upgraded to
   PBKDF2 the first time a guest enters the correct password.
+  A new password needs at least 6 characters; events with a shorter one from
+  before that rule keep working.
+- **PBKDF2 stays at 30,000 iterations** because hashing has to fit the Workers free
+  plan's CPU budget (10 ms per request). That is far below current guidance for
+  account passwords. The rate limit below is what slows guessing through the API;
+  the iteration count only matters to someone who already has a copy of the
+  database, which holds the event itself unencrypted. A password reused from
+  elsewhere would be the thing at risk, so hosts should pick one just for the event.
+- **Guest access tokens do not expire**, and everyone who unlocks an event gets the
+  same one. Removing a guest's RSVP does not revoke their access. To do that, change
+  the event password and send the new one to the people who should have it.
 - **Banner URLs** are only accepted in the exact form `POST /api/upload`
   returns, or as a bundled preset, and an upload is only deleted from R2 once no
   other event references it (`server/banners.ts`). Upload URLs are public, so
   without that check one host could delete another's banner by adopting its URL.
-- **Rate limiting is not handled in code**, so set up a
-  [rate limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/)
-  after deploying. The free plan allows one rule, counted per IP, with a fixed
-  10-second period and a 10-second block. Point it at the endpoints worth
-  throttling (Security → WAF → Rate limiting rules):
+- **Rate limits** are enforced in code (`server/rateLimit.ts`), so they cover the
+  `*.pages.dev` address as well as a custom domain. All are fixed windows, counted in
+  D1. Over the limit is a `429` with `Retry-After`, except for email, where only the
+  email is skipped.
+
+  | Limit | Per | Allowed |
+  |---|---|---|
+  | Wrong passwords (`POST /api/verify`) | event and IP | 10 per 15 minutes |
+  | Events created | IP | 20 per hour |
+  | Banner uploads | IP | 20 per hour |
+  | RSVPs | IP | 60 per 10 minutes |
+  | Emails requested | IP | 20 per day (UTC) |
+
+  - IP addresses are never stored. The counter key is an HMAC of the limit and the
+    address (the /64, for IPv6) under a random salt that changes daily. The nightly
+    cleanup deletes finished counters and old salts.
+  - Guests on the same wifi share a count, which is why the RSVP limit is generous.
+    Ten wrong passwords from one venue block the rest of that venue from *unlocking*
+    the event until the window ends; guests who already have access are unaffected.
+  - There is no limit per event across all IPs, because anyone could use it to lock
+    the guests out. Someone with many addresses can therefore keep guessing, so these
+    limits are no substitute for a hard-to-guess password and a private link.
+  - If the limiter itself fails, requests are let through and the error is logged.
+  - The cleanup worker is only bound to the production database. Clear
+    `rate_limits` and `rate_limit_salts` in the preview database by hand if you use
+    it for anything real.
+
+  Blocked requests still cost a Function invocation and a few D1 reads. With a custom
+  domain, a [rate limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/)
+  (Security → WAF → Rate limiting rules) can stop a flood before it gets that far.
+  The free plan allows one, counted per IP over 10 seconds:
 
   ```
   (http.request.method eq "POST" and http.request.uri.path in {"/api/verify" "/api/rsvp" "/api/upload" "/api/create"})
   ```
 
-  with a limit of around 10 requests per 10 seconds, action Block. A family
-  RSVPing never gets near that; a script guessing an event password is slowed
-  to about one guess a second per IP. That is a speed bump rather than a wall,
-  so a password is still no substitute for keeping the link private.
-  Rules apply to hostnames in your Cloudflare zone, so they protect your custom
-  domain but not the `*.pages.dev` address. If you use a custom domain, treat
-  it as the only public address.
+  with a limit of around 10 requests per 10 seconds, action Block. It does not apply
+  to the `*.pages.dev` address.
 - **Optional email** never stores an address, never emails an event password, and
   never logs addresses, tokens or Resend's response bodies. User-supplied text is
   escaped in the HTML part and collapsed to one line in the subject. See

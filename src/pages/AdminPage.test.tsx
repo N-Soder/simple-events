@@ -160,7 +160,7 @@ describe("AdminPage", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" })).toBeInTheDocument();
   });
 
-  it("won't save a switched-on password that was left blank", async () => {
+  it("won't save a switched-on password that was left blank or is too short", async () => {
     renderAdmin();
 
     await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" });
@@ -169,6 +169,10 @@ describe("AdminPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
 
     expect(await screen.findByText("Enter a password, or turn the password off.")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "short" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+    expect(await screen.findByText("Use at least 6 characters.")).toBeInTheDocument();
     expect(updateEvent).not.toHaveBeenCalled();
   });
 });
