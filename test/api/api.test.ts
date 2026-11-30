@@ -13,7 +13,7 @@ async function call(method: string, path: string, body?: unknown, headers: Recor
   });
   // The API only reads request and env from the Pages context.
   const response = await onRequest({ request, env } as unknown as Parameters<typeof onRequest>[0]);
-  return { status: response.status, body: (await response.json()) as Json };
+  return { status: response.status, headers: response.headers, body: (await response.json()) as Json };
 }
 
 async function createEvent(overrides: Json = {}) {
@@ -61,7 +61,7 @@ describe("guest visibility on the bring list", () => {
       expect(body.bring_items[0].commitments).toEqual([{ guest_name: hasNames ? "Ada Lovelace" : null, quantity: 2, note: "folding ones" }]);
 
       // The host always sees names.
-      const admin = (await call("GET", `admin?id=${id}&token=${admin_token}`)).body;
+      const admin = (await call("GET", `admin?id=${id}`, undefined, { "X-Admin-Token": admin_token })).body;
       expect(admin.bring_items[0].commitments[0].guest_name).toBe("Ada Lovelace");
     }
   });
@@ -93,7 +93,7 @@ describe("event passwords", () => {
 
     await call("PUT", "admin/update", { event_id: id, admin_token, password: null });
     expect((await call("GET", `event?id=${id}`)).status).toBe(200);
-    expect((await call("GET", `admin?id=${id}&token=${admin_token}`)).body.event.has_password).toBe(false);
+    expect((await call("GET", `admin?id=${id}`, undefined, { "X-Admin-Token": admin_token })).body.event.has_password).toBe(false);
   });
 
   it("accepts legacy bcrypt hashes and upgrades them on first use", async () => {
@@ -116,7 +116,48 @@ describe("admin routes", () => {
     expect((await call("DELETE", "admin/delete-bring-item", { ...bad, item_id: "x" })).status).toBe(403);
     expect((await call("DELETE", "admin/delete-rsvp", { ...bad, rsvp_id: "x" })).status).toBe(403);
     expect((await call("DELETE", "admin/delete-event", bad)).status).toBe(403);
-    expect((await call("GET", `admin?id=${id}&token=nope`)).status).toBe(403);
+    expect((await call("GET", `admin?id=${id}`, undefined, { "X-Admin-Token": "nope" })).status).toBe(403);
+  });
+});
+
+describe("secrets in links", () => {
+  it("takes the admin token from a header and refuses it in the URL", async () => {
+    const { id, admin_token } = await createEvent();
+    const header = { "X-Admin-Token": admin_token };
+
+    const ok = await call("GET", `admin?id=${id}`, undefined, header);
+    expect(ok.status).toBe(200);
+    expect(ok.body.event.id).toBe(id);
+    expect(ok.headers.get("Cache-Control")).toBe("no-store");
+
+    expect((await call("GET", `admin?id=${id}`)).status).toBe(400);
+    for (const headers of [{}, header]) {
+      const rejected = await call("GET", `admin?id=${id}&token=${admin_token}`, undefined, headers);
+      expect(rejected.status).toBe(400);
+      expect(rejected.body.error).toContain("X-Admin-Token");
+      expect(rejected.headers.get("Cache-Control")).toBe("no-store");
+    }
+  });
+
+  it("takes the manage code from a header and refuses it in the URL", async () => {
+    const { id } = await createEvent();
+    const rsvp = (await call("POST", "rsvp", { event_id: id, guest_name: "Ada" })).body;
+    const path = `rsvp/manage?event_id=${id}&rsvp_id=${rsvp.id}`;
+
+    const ok = await call("GET", path, undefined, { "X-Manage-Code": rsvp.manage_code });
+    expect(ok.status).toBe(200);
+    expect(ok.body.rsvp.guest_name).toBe("Ada");
+    expect(ok.headers.get("Cache-Control")).toBe("no-store");
+
+    expect((await call("GET", path, undefined, { "X-Manage-Code": "nope" })).status).toBe(404);
+    expect((await call("GET", path)).status).toBe(400);
+    const rejected = await call("GET", `${path}&code=${rsvp.manage_code}`);
+    expect(rejected.status).toBe(400);
+    expect(rejected.body.error).toContain("X-Manage-Code");
+  });
+
+  it("leaves the public config cacheable", async () => {
+    expect((await call("GET", "config")).headers.get("Cache-Control")).toContain("public");
   });
 });
 
@@ -177,7 +218,7 @@ describe("RSVPs with bring list claims", () => {
   it("lets a guest re-submit their own claims when editing", async () => {
     const { id, itemId } = await signupEvent();
     const rsvp = (await call("POST", "rsvp", { event_id: id, guest_name: "Ada", claim_items: [{ item_id: itemId, quantity: 3 }] })).body;
-    const mine = (await call("GET", `rsvp/manage?event_id=${id}&rsvp_id=${rsvp.id}&code=${rsvp.manage_code}`)).body.claimed_items;
+    const mine = (await call("GET", `rsvp/manage?event_id=${id}&rsvp_id=${rsvp.id}`, undefined, { "X-Manage-Code": rsvp.manage_code })).body.claimed_items;
 
     const res = await call("PUT", "rsvp/update", {
       rsvp_id: rsvp.id, manage_code: rsvp.manage_code, guest_name: "Ada L",

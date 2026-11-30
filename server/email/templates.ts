@@ -160,7 +160,7 @@ export function renderHostLinksEmail(input: {
       { label: "Event", value: name },
       { label: "Date", value: formatDate(event.event_date) },
     ],
-    button: { label: "Open event dashboard", href: `${origin}/admin/${event.id}?token=${encodeURIComponent(input.adminToken)}` },
+    button: { label: "Open event dashboard", href: `${origin}/admin/${event.id}#token=${encodeURIComponent(input.adminToken)}` },
     secondary: { label: "Guest link to share", href: `${origin}/event/${event.id}` },
     notes: [
       // The password is deliberately not in this email.

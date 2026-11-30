@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
+import { adminTokenHash } from "@/lib/adminToken";
 import { createEvent, uploadBanner } from "@/lib/api";
 import MarkdownEditor from "@/components/MarkdownEditor";
 import { detectTimeZone } from "@/lib/timezone";
@@ -169,15 +170,13 @@ const Index = () => {
 
       // The password goes to the next page in router state rather than the
       // URL, so it doesn't end up in browser history or server logs.
-      const createdParams = new URLSearchParams({
-        id: result.id,
-        token: result.admin_token,
-      });
+      // The admin token is in the fragment, which is never sent to a server.
+      const createdParams = new URLSearchParams({ id: result.id });
       // The email address is handed over in memory instead. Router state is
       // saved in the browser's history entry, and the address is not to be
       // stored anywhere.
       rememberEmailNotice(result.id, hostEmail && result.email ? { address: hostEmail, status: result.email } : null);
-      navigate(`/created?${createdParams.toString()}`, {
+      navigate(`/created?${createdParams.toString()}${adminTokenHash(result.admin_token)}`, {
         state: password ? { password, embed: embedPassword } : null,
       });
     } catch (err: unknown) {

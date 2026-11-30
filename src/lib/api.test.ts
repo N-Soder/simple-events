@@ -18,3 +18,29 @@ describe("getConfig", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("secrets from links", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("go in headers, not the URL", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    const { getAdminEvent, getRsvpByManageCode } = await import("./api");
+
+    await getAdminEvent("e1", "tok");
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/admin?id=e1", expect.objectContaining({
+      headers: expect.objectContaining({ "X-Admin-Token": "tok" }),
+    }));
+    await getRsvpByManageCode("e1", "r1", "code");
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/rsvp/manage?event_id=e1&rsvp_id=r1", expect.objectContaining({
+      headers: expect.objectContaining({ "X-Manage-Code": "code" }),
+    }));
+  });
+
+  it("are rejected as an invalid link when they cannot be a header", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    const { getAdminEvent } = await import("./api");
+    await expect(getAdminEvent("e1", "abc\u2026")).rejects.toMatchObject({ status: 403 });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

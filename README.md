@@ -51,7 +51,7 @@ Two things are deliberately left out of the preview:
   refuses to return a protected event's name or banner without the password, and
   an unauthenticated preview should not undercut that if a link gets forwarded.
 
-Admin links (`/admin/:id`) are untouched and always preview generically.
+Admin links (`/admin/:id#token=...`) are untouched and always preview generically.
 
 ## Banner images
 
@@ -289,10 +289,18 @@ triggers on the cleanup worker. Without it, a broken cleanup fails silently.
   from a different origin, add an explicit `Access-Control-Allow-Origin` allow-list in
   `functions/api/[[route]].ts`.
 - The **Your events** list is `localStorage` only: it stores each event's admin token in
-  the creating browser. Admin tokens already travel in URLs, and Markdown descriptions are
-  rendered without raw HTML, so this does not open a new exfiltration path. It is a
+  the creating browser, where anyone using that browser can read it. Markdown descriptions
+  are rendered without raw HTML, so an event's content cannot run script to reach it. It is a
   convenience, not a backup: clearing site data removes it, and Safari evicts local storage
   after roughly seven days without a visit.
+- **Admin and manage links** carry their secret in the URL fragment
+  (`/admin/:id#token=...`, `/event/:id#manage=...`), which browsers never send to a
+  server. Reads send it in a header (`X-Admin-Token` on `GET /api/admin`,
+  `X-Manage-Code` on `GET /api/rsvp/manage`) and writes in the body; those reads
+  reject a secret in the query string with a 400, and API JSON is `no-store`.
+  Admin links made before this change (`/admin/:id?token=...`) still work: the page
+  moves the token to the fragment as soon as it loads. Opening one does send the
+  token in that first page request, so replace old bookmarks with the new link.
 - **Event passwords** are hashed with PBKDF2-SHA256 through WebCrypto
   (`server/password.ts`). The password is only ever sent to `POST /api/verify`,
   which returns an access token; every later request carries the token (in the

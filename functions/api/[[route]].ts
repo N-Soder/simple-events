@@ -40,6 +40,10 @@ const MAX_NOTE_LENGTH = 150;
 // and as `access_token` in the body on writes. The password itself only ever
 // travels to /verify, and never in a URL.
 const ACCESS_HEADER = "X-Event-Access";
+// Likewise for the secrets in admin links and guests' edit links: in a header on
+// reads, in the body on writes, never in a URL, where they would reach logs.
+const ADMIN_HEADER = "X-Admin-Token";
+const MANAGE_HEADER = "X-Manage-Code";
 
 // The location link is rendered as an anchor on the guest page, so only plain
 // web schemes are stored. This keeps "javascript:" and "data:" payloads out of
@@ -93,7 +97,9 @@ class HttpError extends Error {
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...securityHeaders, "Content-Type": "application/json" },
+    // Responses can hold admin tokens and manage codes, so none are cached
+    // unless a route says otherwise.
+    headers: { ...securityHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }
 
@@ -559,11 +565,12 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       return json(payload);
     }
 
-    // GET /api/admin?id=...&token=... - Admin view
+    // GET /api/admin?id=... - Admin view. Token in the X-Admin-Token header.
     if (request.method === "GET" && path === "admin") {
       const event_id = url.searchParams.get("id");
-      const token = url.searchParams.get("token");
-      if (!event_id || !token) return err("id and token are required");
+      if (url.searchParams.has("token")) return err(`The admin token is not accepted in the URL. Send it in the ${ADMIN_HEADER} header.`);
+      const token = request.headers.get(ADMIN_HEADER);
+      if (!event_id || !token) return err(`id and the ${ADMIN_HEADER} header are required`);
 
       const row = await db.prepare(
         "SELECT id, name, description, event_date, event_time, event_end_time, timezone, location, location_url, banner_url, guest_visibility, bring_list_enabled, bring_list_message, bring_list_mode, admin_token, created_at, password_hash FROM events WHERE id = ? AND admin_token = ?"
@@ -772,12 +779,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       return json({ success: true });
     }
 
-    // GET /api/rsvp/manage?event_id=...&rsvp_id=...&code=...
+    // GET /api/rsvp/manage?event_id=...&rsvp_id=... Code in the X-Manage-Code header.
     if (request.method === "GET" && path === "rsvp/manage") {
       const event_id = url.searchParams.get("event_id");
       const rsvp_id = url.searchParams.get("rsvp_id");
-      const code = url.searchParams.get("code");
-      if (!event_id || !rsvp_id || !code) return err("event_id, rsvp_id, and code are required");
+      if (url.searchParams.has("code")) return err(`The manage code is not accepted in the URL. Send it in the ${MANAGE_HEADER} header.`);
+      const code = request.headers.get(MANAGE_HEADER);
+      if (!event_id || !rsvp_id || !code) return err(`event_id, rsvp_id and the ${MANAGE_HEADER} header are required`);
 
       const rsvp = await db.prepare(
         "SELECT id, guest_name, adults, kids, cancelled, manage_code, created_at FROM rsvps WHERE id = ? AND event_id = ? AND manage_code = ?"

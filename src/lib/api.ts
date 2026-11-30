@@ -28,6 +28,16 @@ async function apiFetch(path: string, options: RequestInit = {}): Promise<any> {
   return data;
 }
 
+/**
+ * A secret from a link, as a header so it stays out of the request URL. Headers
+ * only take plain ASCII and fetch throws a TypeError for anything else, so a
+ * mangled link is reported as the invalid link it is, not as a network error.
+ */
+function secretHeader(name: string, value: string): Record<string, string> {
+  if (!/^[\x21-\x7e]+$/.test(value)) throw new ApiError("Invalid link", 403);
+  return { [name]: value };
+}
+
 export type EmailStatus = "sent" | "failed" | "limited";
 
 export interface AppConfig {
@@ -98,8 +108,8 @@ export async function getEvent(id: string, accessToken?: string) {
 }
 
 export async function getAdminEvent(id: string, token: string) {
-  const params = new URLSearchParams({ id, token });
-  return apiFetch(`admin?${params.toString()}`);
+  const params = new URLSearchParams({ id });
+  return apiFetch(`admin?${params.toString()}`, { headers: secretHeader("X-Admin-Token", token) });
 }
 
 /** What the server actually recorded against a guest's bring list claims. */
@@ -156,8 +166,8 @@ export async function adminDeleteRsvp(event_id: string, admin_token: string, rsv
 }
 
 export async function getRsvpByManageCode(event_id: string, rsvp_id: string, manage_code: string) {
-  const params = new URLSearchParams({ event_id, rsvp_id, code: manage_code });
-  return apiFetch(`rsvp/manage?${params.toString()}`);
+  const params = new URLSearchParams({ event_id, rsvp_id });
+  return apiFetch(`rsvp/manage?${params.toString()}`, { headers: secretHeader("X-Manage-Code", manage_code) });
 }
 
 export async function updateRsvp(params: {

@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { BrowserRouter, MemoryRouter, Route, Routes } from "react-router-dom";
 import { vi } from "vitest";
 
 import AdminPage from "./AdminPage";
@@ -69,7 +69,7 @@ const eventData = {
 
 const renderAdmin = () =>
   render(
-    <MemoryRouter initialEntries={["/admin/garden-dinner?token=host-token"]}>
+    <MemoryRouter initialEntries={["/admin/garden-dinner#token=host-token"]}>
       <Routes>
         <Route path="/admin/:id" element={<AdminPage />} />
       </Routes>
@@ -170,5 +170,103 @@ describe("AdminPage", () => {
 
     expect(await screen.findByText("Enter a password, or turn the password off.")).toBeInTheDocument();
     expect(updateEvent).not.toHaveBeenCalled();
+  });
+});
+
+// Against the real history, because what the address bar ends up holding is the point.
+describe("AdminPage link", () => {
+  const url = () => window.location.pathname + window.location.search + window.location.hash;
+  const open = (path: string) => {
+    window.history.replaceState(null, "", path);
+    return render(
+      <BrowserRouter>
+        <Routes>
+          <Route path="/admin/:id" element={<AdminPage />} />
+        </Routes>
+      </BrowserRouter>,
+    );
+  };
+  const changeHash = async (hash: string) => {
+    await act(async () => {
+      window.location.hash = hash;
+      // jsdom fires its navigation events asynchronously.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  };
+
+  beforeEach(() => {
+    getAdminEvent.mockReset();
+    getAdminEvent.mockResolvedValue(eventData);
+  });
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("reads the token from the fragment and leaves the URL alone", async () => {
+    open("/admin/garden-dinner#token=host-token");
+    await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" });
+    expect(getAdminEvent).toHaveBeenCalledWith("garden-dinner", "host-token");
+    expect(url()).toBe("/admin/garden-dinner#token=host-token");
+  });
+
+  it("moves a legacy ?token= to the fragment, before the first request and without adding history", async () => {
+    const urls: string[] = [];
+    getAdminEvent.mockImplementation(async () => { urls.push(url()); return eventData; });
+    const before = window.history.length;
+    open("/admin/garden-dinner?token=host-token&utm=mail#sharing");
+    await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" });
+
+    expect(urls).toEqual(["/admin/garden-dinner?utm=mail#token=host-token"]);
+    expect(getAdminEvent).toHaveBeenCalledWith("garden-dinner", "host-token");
+    expect(window.history.length).toBe(before);
+  });
+
+  it("prefers the fragment when a link has both", async () => {
+    open("/admin/garden-dinner?token=old#token=host-token");
+    await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" });
+    expect(getAdminEvent.mock.calls).toEqual([["garden-dinner", "host-token"]]);
+    expect(url()).toBe("/admin/garden-dinner#token=host-token");
+  });
+
+  it("says the link doesn't work when there is no token", async () => {
+    open("/admin/garden-dinner#sharing");
+    expect(await screen.findByRole("heading", { name: "This admin link doesn't work" })).toBeInTheDocument();
+    expect(getAdminEvent).not.toHaveBeenCalled();
+  });
+
+  it("puts the token back, and keeps unsaved edits, when the skip link replaces the fragment", async () => {
+    open("/admin/garden-dinner#token=host-token");
+    fireEvent.change(await screen.findByLabelText("Event name"), { target: { value: "Renamed dinner" } });
+
+    await changeHash("#main-content");
+
+    await waitFor(() => expect(url()).toBe("/admin/garden-dinner#token=host-token"));
+    expect(screen.getByLabelText("Event name")).toHaveValue("Renamed dinner");
+    expect(getAdminEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("jumps between sections without touching the URL", async () => {
+    open("/admin/garden-dinner#token=host-token");
+    const bringList = await screen.findByRole("link", { name: "Bring list" });
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const before = window.history.length;
+    fireEvent.click(bringList);
+    expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById("bring-list"));
+    expect(document.activeElement).toBe(document.getElementById("bring-list"));
+    expect(url()).toBe("/admin/garden-dinner#token=host-token");
+    expect(window.history.length).toBe(before);
+    expect(getAdminEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts afresh when the fragment changes to another token", async () => {
+    open("/admin/garden-dinner#token=host-token");
+    await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" });
+
+    const { ApiError } = await import("@/lib/api");
+    getAdminEvent.mockRejectedValue(new ApiError("Invalid admin link", 403));
+    await changeHash("#token=wrong");
+
+    expect(await screen.findByRole("heading", { name: "This admin link doesn't work" })).toBeInTheDocument();
+    expect(getAdminEvent).toHaveBeenLastCalledWith("garden-dinner", "wrong");
+    expect(screen.queryByText("Midsummer garden dinner")).not.toBeInTheDocument();
   });
 });

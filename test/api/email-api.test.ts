@@ -87,7 +87,7 @@ describe("creating an event", () => {
     expect(payload.from).toBe(EMAIL_ENV.EMAIL_FROM);
     expect(payload.to).toEqual(["ada@example.com"]);
     expect(payload.subject).toBe("Your links for Park picnic");
-    expect(payload.html).toContain(`https://events.test/admin/${res.body.id}?token=${res.body.admin_token}`);
+    expect(payload.html).toContain(`https://events.test/admin/${res.body.id}#token=${res.body.admin_token}`);
     expect(payload.text).toContain(`https://events.test/event/${res.body.id}`);
     expect(payload.text).toContain("Guests will need the password you set");
     expect(JSON.stringify(payload)).not.toContain("hunter2");
