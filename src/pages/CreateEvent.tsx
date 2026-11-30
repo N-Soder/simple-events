@@ -269,6 +269,7 @@ const Index = () => {
                   value={email}
                   onChange={(value) => { setEmail(value); setEmailError(undefined); }}
                   siteKey={turnstileSiteKey}
+                  action="create"
                   error={emailError}
                 />
               )}

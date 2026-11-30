@@ -701,6 +701,7 @@ const EventPage = () => {
                     value={email}
                     onChange={(value) => { setEmail(value); setEmailError(undefined); }}
                     siteKey={turnstileSiteKey}
+                    action="rsvp"
                     error={emailError}
                   />
                 )}

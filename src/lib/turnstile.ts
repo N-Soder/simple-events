@@ -4,6 +4,8 @@
 
 export interface TurnstileOptions {
   sitekey: string;
+  /** The server rejects tokens issued for any other action. */
+  action: "create" | "rsvp";
   /** Stay invisible unless Cloudflare decides it needs a click. */
   appearance: "interaction-only";
   callback(token: string): void;

@@ -19,7 +19,7 @@ vi.mock("@/lib/api", async () => ({
   ...api,
 }));
 
-const turnstile = vi.hoisted(() => ({ loadTurnstile: vi.fn() }));
+const turnstile = vi.hoisted(() => ({ loadTurnstile: vi.fn(), actions: [] as string[] }));
 vi.mock("@/lib/turnstile", () => turnstile);
 
 const eventData = {
@@ -70,8 +70,10 @@ describe("EventPage", () => {
     // Like Turnstile, a reset issues a fresh token through the same callback.
     let issued = 0;
     let callback: (token: string) => void = () => {};
+    turnstile.actions.length = 0;
     turnstile.loadTurnstile.mockReset().mockResolvedValue({
-      render: (_el: HTMLElement, options: { callback(token: string): void }) => {
+      render: (_el: HTMLElement, options: { action: string; callback(token: string): void }) => {
+        turnstile.actions.push(options.action);
         callback = options.callback;
         callback(`tok-${++issued}`);
         return "widget-1";
@@ -165,6 +167,7 @@ describe("EventPage", () => {
     expect(api.submitRsvp.mock.calls[0][0]).toMatchObject({
       guest_name: "Ada", email: "ada@example.com", turnstile_token: "tok-1", hour12: expect.any(Boolean),
     });
+    expect(turnstile.actions).toEqual(["rsvp"]);
   });
 
   it("tells the guest when the confirmation could not be sent", async () => {

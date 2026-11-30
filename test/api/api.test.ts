@@ -56,13 +56,18 @@ describe("guest visibility on the bring list", () => {
 
       const { body } = await call("GET", `event?id=${id}`);
       expect(JSON.stringify(body).includes("Ada Lovelace"), visibility).toBe(hasNames);
-      // What is taken, and any note about it, still shows: guests need it to choose.
+      // What is taken still shows: guests need it to choose. Notes are free text
+      // that can carry a name, so they follow the names.
       expect(body.bring_items[0].committed_quantity).toBe(2);
-      expect(body.bring_items[0].commitments).toEqual([{ guest_name: hasNames ? "Ada Lovelace" : null, quantity: 2, note: "folding ones" }]);
+      expect(body.bring_items[0].commitments).toEqual([
+        { guest_name: hasNames ? "Ada Lovelace" : null, quantity: 2, note: hasNames ? "folding ones" : null },
+      ]);
+      expect(JSON.stringify(body).includes("folding ones"), visibility).toBe(hasNames);
 
       // The host always sees names.
       const admin = (await call("GET", `admin?id=${id}&token=${admin_token}`)).body;
       expect(admin.bring_items[0].commitments[0].guest_name).toBe("Ada Lovelace");
+      expect(admin.bring_items[0].commitments[0].note).toBe("folding ones");
     }
   });
 });

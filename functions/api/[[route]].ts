@@ -208,13 +208,16 @@ interface EmailRequest {
  * the caller writes anything. A failed bot check is not: the email is the
  * optional part, so it costs them the email and never the event or RSVP.
  */
-async function readEmailRequest(env: Env, request: Request, body: Record<string, unknown>): Promise<EmailRequest | undefined> {
+async function readEmailRequest(env: Env, request: Request, body: Record<string, unknown>, action: "create" | "rsvp"): Promise<EmailRequest | undefined> {
   const raw = optString(body.email, "email", 320)?.trim();
   if (!raw) return undefined;
   if (!emailEnabled(env)) throw new HttpError("Email is not available");
   const address = normalizeEmail(raw);
   if (!address) throw new HttpError("Enter a valid email address");
-  const verified = await verifyTurnstile(env.TURNSTILE_SECRET_KEY, body.turnstile_token, request.headers.get("CF-Connecting-IP"));
+  const verified = await verifyTurnstile(
+    env.TURNSTILE_SECRET_KEY, body.turnstile_token, request.headers.get("CF-Connecting-IP"),
+    { hostname: new URL(request.url).hostname, action },
+  );
   return { address, verified };
 }
 
@@ -435,7 +438,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       if (!VISIBILITIES.includes(guest_visibility as typeof VISIBILITIES[number])) return err("invalid guest_visibility");
       const password = optPassword(body.password);
       const bringItems = optList(body.bring_items, "bring_items", MAX_BRING_ITEMS);
-      const email = await readEmailRequest(env, request, body);
+      const email = await readEmailRequest(env, request, body, "create");
 
       const id = crypto.randomUUID();
       const admin_token = crypto.randomUUID();
@@ -531,18 +534,19 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
       const bringItems = await getBringItems(db, event_id);
 
-      // Enforce guest_visibility server-side: names only leave the server in "full" mode
-      // (on the guest list and on the bring list alike), aggregate counts only in
-      // "full"/"count_only", nothing in "hidden".
+      // Enforce guest_visibility server-side: names and commitment notes only leave
+      // the server in "full" mode (on the guest list and on the bring list alike),
+      // aggregate counts only in "full"/"count_only", nothing in "hidden".
       const payload: Record<string, unknown> = {
         event: normalizeEvent(event),
         // Who is bringing what is the guest list by another route, so names
-        // follow the same rule. What is taken, and any note, still shows.
+        // follow the same rule. Notes are free text and often carry a name or
+        // contact detail ("ask Sam"), so they go too. What is taken still shows.
         bring_items: visibility === "full"
           ? bringItems
           : bringItems.map((item) => ({
               ...item,
-              commitments: item.commitments.map((c) => ({ ...c, guest_name: null })),
+              commitments: item.commitments.map((c) => ({ ...c, guest_name: null, note: null })),
             })),
       };
       if (visibility !== "hidden") {
@@ -596,7 +600,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const listOpen = event.bring_list_enabled === 1;
       const claims = listOpen ? await checkClaims(db, event, parseClaims(body.claim_items, event.bring_list_mode)) : [];
       const customItems = listOpen ? parseCustomItems(body.custom_items, event.bring_list_mode) : [];
-      const email = await readEmailRequest(env, request, body);
+      const email = await readEmailRequest(env, request, body, "rsvp");
       // Read what the email needs before writing anything. Once the RSVP is
       // saved, an email-only failure must not turn into an error response: the
       // guest would never see their edit link, and a retry would reply twice.
