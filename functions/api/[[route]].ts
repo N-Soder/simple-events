@@ -3,6 +3,8 @@ import {
   isAllowedBannerUrl,
   uploadUrlFor,
 } from "../../server/banners";
+import { checkEventDate, checkEventTime } from "../../server/dates";
+import { detectImageType, SNIFF_BYTES } from "../../server/imageType";
 import { deliverEmail, emailEnabled, type EmailEnv } from "../../server/email/deliver";
 import { normalizeEmail } from "../../server/email/limits";
 import { accessTokenFor, checkPassword, hashPassword, isValidAccessToken } from "../../server/password";
@@ -25,8 +27,6 @@ const securityHeaders = {
 };
 
 const VISIBILITIES = ["full", "count_only", "hidden"] as const;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME_RE = /^\d{2}:\d{2}$/;
 
 const MAX_URL_LENGTH = 2000;
 const MAX_PASSWORD_LENGTH = 100;
@@ -429,6 +429,16 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const ext = ALLOWED_IMAGE_TYPES[file.type];
       if (!ext) return err("Unsupported image type. Use JPEG, PNG, GIF, WebP, or AVIF.", 415);
       if (file.size > MAX_BANNER_BYTES) return err("Image must be 5 MB or smaller", 413);
+      if (file.size === 0) return err("The image file is empty");
+      // Trust the bytes, not the claimed type: nothing is stored unless they agree.
+      const detected = detectImageType(new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer()));
+      if (detected !== file.type) {
+        return err(
+          detected ? `That file is really ${detected}, not ${file.type}. Please choose the image again.`
+            : "That file is not a valid JPEG, PNG, GIF, WebP or AVIF image.",
+          415,
+        );
+      }
 
       const key = `${crypto.randomUUID()}.${ext}`;
       await env.R2.put(key, file.stream(), {
@@ -445,11 +455,12 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const body = await readJson(request);
       const name = reqString(body.name, "name", 200);
       const event_date = reqString(body.event_date, "event_date", 10);
-      if (!DATE_RE.test(event_date)) return err("event_date must be in YYYY-MM-DD format");
+      const dateError = checkEventDate(event_date);
+      if (dateError) return err(dateError);
       const event_time = optString(body.event_time, "event_time", 5) || undefined;
       const event_end_time = optString(body.event_end_time, "event_end_time", 5) || undefined;
-      if (event_time && !TIME_RE.test(event_time)) return err("event_time must be in HH:MM format");
-      if (event_end_time && !TIME_RE.test(event_end_time)) return err("event_end_time must be in HH:MM format");
+      const timeError = (event_time && checkEventTime("event_time", event_time)) || (event_end_time && checkEventTime("event_end_time", event_end_time));
+      if (timeError) return err(timeError);
       if (event_end_time && !event_time) return err("event_end_time requires event_time");
       if (body.timezone !== undefined && body.timezone !== null && !isValidTimeZone(body.timezone)) return err("invalid timezone");
       const description = optString(body.description, "description", 5000);
@@ -672,8 +683,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     // PUT /api/admin/update - Update event (admin)
     if (request.method === "PUT" && path === "admin/update") {
       const body = await readJson(request);
-      const event = await requireAdmin<{ id: string; event_time: string | null; banner_url: string | null }>(
-        db, body, "id, event_time, banner_url",
+      const event = await requireAdmin<{ id: string; event_date: string; event_time: string | null; event_end_time: string | null; banner_url: string | null }>(
+        db, body, "id, event_date, event_time, event_end_time, banner_url",
       );
 
       // Each supplied field is validated and mapped to the value to store.
@@ -682,13 +693,16 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       if (body.name !== undefined) updates.set("name", reqString(body.name, "name", 200));
       if (body.description !== undefined) updates.set("description", optString(body.description, "description", 5000) ?? null);
       if (body.event_date !== undefined) {
-        if (typeof body.event_date !== "string" || !DATE_RE.test(body.event_date)) return err("event_date must be in YYYY-MM-DD format");
+        if (typeof body.event_date !== "string") return err("event_date must be in YYYY-MM-DD format");
+        const dateError = checkEventDate(body.event_date, event.event_date);
+        if (dateError) return err(dateError);
         updates.set("event_date", body.event_date);
       }
       for (const field of ["event_time", "event_end_time"] as const) {
         if (body[field] === undefined) continue;
         const value = optString(body[field], field, 5) || null;
-        if (value && !TIME_RE.test(value)) return err(`${field} must be in HH:MM format`);
+        const timeError = value && checkEventTime(field, value, event[field]);
+        if (timeError) return err(timeError);
         updates.set(field, value);
       }
       if (body.timezone !== undefined) {

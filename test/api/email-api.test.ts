@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onRequest } from "../../functions/api/[[route]]";
 import { deliverEmail } from "../../server/email/deliver";
+import { futureDate, longDate } from "./helpers";
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -37,7 +38,7 @@ function stubOutbound({ turnstile = true, resendStatus = 200 } = {}) {
   return { sent, spy };
 }
 
-const newEvent = (overrides: Json = {}) => ({ name: "Park picnic", event_date: "2030-06-01", ...overrides });
+const newEvent = (overrides: Json = {}) => ({ name: "Park picnic", event_date: futureDate(), ...overrides });
 const withEmail = (overrides: Json = {}) => ({ email: "ada@example.com", turnstile_token: "tok", ...overrides });
 const rows = async (table: string) => (await env.DB.prepare(`SELECT * FROM ${table}`).all()).results;
 
@@ -166,7 +167,7 @@ describe("replying to an event", () => {
     expect(payload.to).toEqual(["ada@example.com"]);
     expect(payload.subject).toBe("You’re going to Park picnic");
     expect(payload.text).toContain(`https://events.test/event/${event.id}#manage=${res.body.id}.${res.body.manage_code}`);
-    expect(payload.text).toContain("Saturday 1 June 2030, 6:30 pm (Australia/Perth)");
+    expect(payload.text).toContain(`${longDate(futureDate())}, 6:30 pm (Australia/Perth)`);
     expect(payload.text).toContain("2 adults, 1 kid");
     expect(payload.attachments).toHaveLength(1);
     expect(payload.attachments[0].filename).toBe("park-picnic.ics");

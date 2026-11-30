@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { eventDateBounds } from "@/lib/eventDate";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { vi } from "vitest";
 
@@ -28,7 +29,7 @@ const renderCreate = () =>
 
 const fillRequired = () => {
   fireEvent.change(screen.getByLabelText(/Event name/), { target: { value: "Park picnic" } });
-  fireEvent.change(screen.getByLabelText(/Date/), { target: { value: "2030-06-01" } });
+  fireEvent.change(screen.getByLabelText(/Date/), { target: { value: eventDateBounds().max.replace(/^(\d+)/, (y) => String(Number(y) - 1)) } });
 };
 
 describe("CreateEvent email", () => {

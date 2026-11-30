@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import bcrypt from "bcryptjs";
 import { describe, expect, it } from "vitest";
 import { onRequest } from "../../functions/api/[[route]]";
+import { SAMPLE_IMAGES, futureDate } from "./helpers";
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -17,14 +18,14 @@ async function call(method: string, path: string, body?: unknown, headers: Recor
 }
 
 async function createEvent(overrides: Json = {}) {
-  const res = await call("POST", "create", { name: "Picnic", event_date: "2030-06-01", ...overrides });
+  const res = await call("POST", "create", { name: "Picnic", event_date: futureDate(), ...overrides });
   expect(res.status).toBe(200);
   return res.body as { id: string; admin_token: string };
 }
 
 async function upload(): Promise<string> {
   const form = new FormData();
-  form.append("file", new File([new Uint8Array([1, 2, 3])], "b.webp", { type: "image/webp" }));
+  form.append("file", new File([SAMPLE_IMAGES["image/webp"]], "b.webp", { type: "image/webp" }));
   const request = new Request("https://events.test/api/upload", { method: "POST", body: form });
   const response = await onRequest({ request, env } as unknown as Parameters<typeof onRequest>[0]);
   return ((await response.json()) as Json).url;
@@ -123,9 +124,9 @@ describe("admin routes", () => {
 describe("banners", () => {
   it("refuses a banner_url that is not one of our uploads or presets", async () => {
     for (const banner_url of ["https://evil.test/x.webp", "/banners/../x", "javascript:alert(1)", "/banners/not-a-uuid.webp"]) {
-      expect((await call("POST", "create", { name: "x", event_date: "2030-01-01", banner_url })).status).toBe(400);
+      expect((await call("POST", "create", { name: "x", event_date: futureDate(), banner_url })).status).toBe(400);
     }
-    expect((await call("POST", "create", { name: "x", event_date: "2030-01-01", banner_url: "/banner-presets/picnic.webp" })).status).toBe(200);
+    expect((await call("POST", "create", { name: "x", event_date: futureDate(), banner_url: "/banner-presets/picnic.webp" })).status).toBe(200);
   });
 
   it("does not let one host delete another host's banner", async () => {
@@ -206,10 +207,10 @@ describe("RSVPs with bring list claims", () => {
 describe("input validation", () => {
   it("answers malformed requests with 400, not 500", async () => {
     expect((await call("POST", "create", "{not json")).status).toBe(400);
-    expect((await call("POST", "create", { name: 42, event_date: "2030-01-01" })).status).toBe(400);
+    expect((await call("POST", "create", { name: 42, event_date: futureDate() })).status).toBe(400);
     const { id } = await createEvent();
     expect((await call("POST", "rsvp", { event_id: id, guest_name: { a: 1 } })).status).toBe(400);
     expect((await call("POST", "rsvp", { event_id: id, guest_name: "Ada", adults: "lots" })).status).toBe(400);
-    expect((await call("POST", "create", { name: "x", event_date: "2030-01-01", bring_items: Array(101).fill("a") })).status).toBe(400);
+    expect((await call("POST", "create", { name: "x", event_date: futureDate(), bring_items: Array(101).fill("a") })).status).toBe(400);
   });
 });
