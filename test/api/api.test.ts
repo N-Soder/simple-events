@@ -127,7 +127,7 @@ describe("admin routes", () => {
 });
 
 describe("secrets in links", () => {
-  it("takes the admin token from a header and refuses it in the URL", async () => {
+  it("takes the admin token from a header, or from the URL for tabs opened before the header existed", async () => {
     const { id, admin_token } = await createEvent();
     const header = { "X-Admin-Token": admin_token };
 
@@ -145,7 +145,7 @@ describe("secrets in links", () => {
     }
   });
 
-  it("takes the manage code from a header and refuses it in the URL", async () => {
+  it("takes the manage code from a header, or from the URL for tabs opened before the header existed", async () => {
     const { id } = await createEvent();
     const rsvp = (await call("POST", "rsvp", { event_id: id, guest_name: "Ada" })).body;
     const path = `rsvp/manage?event_id=${id}&rsvp_id=${rsvp.id}`;
@@ -157,9 +157,8 @@ describe("secrets in links", () => {
 
     expect((await call("GET", path, undefined, { "X-Manage-Code": "nope" })).status).toBe(404);
     expect((await call("GET", path)).status).toBe(400);
-    const rejected = await call("GET", `${path}&code=${rsvp.manage_code}`);
-    expect(rejected.status).toBe(400);
-    expect(rejected.body.error).toContain("X-Manage-Code");
+    expect((await call("GET", `${path}&code=${rsvp.manage_code}`)).status).toBe(200);
+    expect((await call("GET", `${path}&code=nope`)).status).toBe(404);
   });
 
   it("leaves the public config cacheable", async () => {

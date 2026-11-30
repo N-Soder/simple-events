@@ -836,8 +836,10 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     if (request.method === "GET" && path === "rsvp/manage") {
       const event_id = url.searchParams.get("event_id");
       const rsvp_id = url.searchParams.get("rsvp_id");
-      if (url.searchParams.has("code")) return err(`The manage code is not accepted in the URL. Send it in the ${MANAGE_HEADER} header.`);
-      const code = request.headers.get(MANAGE_HEADER);
+      // Pages loaded before the header existed still send the code in the query,
+      // and treat a 400 as a dead link by deleting the guest's saved copy of it.
+      // Drop the fallback once no such page can still be open.
+      const code = request.headers.get(MANAGE_HEADER) ?? url.searchParams.get("code");
       if (!event_id || !rsvp_id || !code) return err(`event_id, rsvp_id and the ${MANAGE_HEADER} header are required`);
 
       const rsvp = await db.prepare(

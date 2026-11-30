@@ -329,8 +329,10 @@ triggers on the cleanup worker. Without it, a broken cleanup fails silently.
 - **Admin and manage links** carry their secret in the URL fragment
   (`/admin/:id#token=...`, `/event/:id#manage=...`), which browsers never send to a
   server. Reads send it in a header (`X-Admin-Token` on `GET /api/admin`,
-  `X-Manage-Code` on `GET /api/rsvp/manage`) and writes in the body; those reads
-  reject a secret in the query string with a 400, and API JSON is `no-store`.
+  `X-Manage-Code` on `GET /api/rsvp/manage`) and writes in the body.
+  `GET /api/admin` rejects a token in the query string with a 400, and API JSON is
+  `no-store`. `GET /api/rsvp/manage` still accepts `code` in the query for now, so
+  that tabs left open across the deploy don't lose their saved RSVP link.
   Admin links made before this change (`/admin/:id?token=...`) still work: the page
   moves the token to the fragment as soon as it loads. Opening one does send the
   token in that first page request, so replace old bookmarks with the new link.
