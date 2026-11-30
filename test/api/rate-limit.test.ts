@@ -4,6 +4,7 @@ import cleanupWorker from "../../cleanup-worker/src/index";
 import { onRequest } from "../../functions/api/[[route]]";
 import { hashPassword } from "../../server/password";
 import { clientNetwork, LIMITS, purgeRateLimits, takeSlot } from "../../server/rateLimit";
+import { futureDate } from "./helpers";
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -128,7 +129,7 @@ describe("password guessing", () => {
 
 describe("password length", () => {
   it("needs six characters for a new password, on create and update", async () => {
-    const create = (password: string) => post("create", { name: "Picnic", event_date: "2030-06-01", password });
+    const create = (password: string) => post("create", { name: "Picnic", event_date: futureDate(), password });
     expect(await create("12345")).toMatchObject({ status: 400, body: { error: "password must be at least 6 characters" } });
     expect((await create("  123  ")).status).toBe(400);
     expect((await create("123456")).status).toBe(200);
@@ -151,7 +152,7 @@ describe("password length", () => {
 });
 
 describe("per-IP limits", () => {
-  const create = (ip = IP) => post("create", { name: "Picnic", event_date: "2030-06-01" }, ip);
+  const create = (ip = IP) => post("create", { name: "Picnic", event_date: futureDate() }, ip);
   const upload = (ip = IP) => {
     const form = new FormData();
     // A whole minimal WebP header, in case the bytes are ever checked.
@@ -239,11 +240,13 @@ describe("email limit", () => {
     TURNSTILE_SITE_KEY: "site-key", TURNSTILE_SECRET_KEY: "secret-key",
   };
   let sent = 0;
+  // What the widget on the page being used would report.
+  let action = "rsvp";
   const stub = (turnstile: boolean) => {
     sent = 0;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       if (String(input instanceof Request ? input.url : input).startsWith("https://challenges.cloudflare.com/")) {
-        return Response.json({ success: turnstile });
+        return Response.json({ success: turnstile, hostname: "events.test", action });
       }
       sent++;
       return Response.json({ id: "email_1" });
@@ -259,9 +262,11 @@ describe("email limit", () => {
 
     const limited = await reply(id, 20);
     expect(limited).toMatchObject({ status: 200, body: { email: "limited", manage_code: expect.any(String) } });
-    const event = await post("create", { name: "Picnic", event_date: "2030-06-01", email: "host@example.com", turnstile_token: "tok" }, IP, EMAIL_ENV);
+    action = "create";
+    const event = await post("create", { name: "Picnic", event_date: futureDate(), email: "host@example.com", turnstile_token: "tok" }, IP, EMAIL_ENV);
     expect(event).toMatchObject({ status: 200, body: { email: "limited", id: expect.any(String) } });
 
+    action = "rsvp";
     expect(sent).toBe(20);
     expect(await rows("email_sends")).toHaveLength(20);
     expect(await rows("rsvps")).toHaveLength(21);
@@ -283,7 +288,7 @@ describe("what is stored", () => {
     const ipv6 = "2001:db8:aaaa:bbbb::1";
     await guess(id, "wrong");
     await guess(id, "wrong", ipv6);
-    await post("create", { name: "Picnic", event_date: "2030-06-01" });
+    await post("create", { name: "Picnic", event_date: futureDate() });
 
     const counters = await rows("rate_limits");
     expect(counters).toHaveLength(3);
@@ -346,7 +351,7 @@ describe("when the limiter is broken", () => {
       expect((await post("verify", { event_id: id, password: "wrong" }, IP, broken)).body).toEqual({ valid: false });
     }
     expect((await post("verify", { event_id: id, password: "hunter22" }, IP, broken)).body.valid).toBe(true);
-    expect((await post("create", { name: "x", event_date: "2030-06-01" }, IP, broken)).status).toBe(200);
+    expect((await post("create", { name: "x", event_date: futureDate() }, IP, broken)).status).toBe(200);
     expect((await post("rsvp", { event_id: open.id, guest_name: "Ada" }, IP, broken)).status).toBe(200);
 
     expect(log).toHaveBeenCalledTimes(15);
