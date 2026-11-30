@@ -84,6 +84,18 @@ describe("CreateEvent email", () => {
     expect(api.createEvent).not.toHaveBeenCalled();
   });
 
+  it("stops a password that is too short before anything is sent", async () => {
+    renderCreate();
+    fillRequired();
+    fireEvent.click(screen.getByRole("button", { name: /Access & privacy/ }));
+    fireEvent.click(screen.getByRole("switch", { name: "Require a password" }));
+    fireEvent.change(screen.getByPlaceholderText("A simple password for guests"), { target: { value: "short" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create event" }));
+
+    expect(await screen.findByText("Use at least 6 characters.")).toBeInTheDocument();
+    expect(api.createEvent).not.toHaveBeenCalled();
+  });
+
   it("lets the host try again after a failed request", async () => {
     api.createEvent.mockRejectedValueOnce(new Error("Verification failed. Please try again."));
     renderCreate();

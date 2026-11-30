@@ -6,6 +6,7 @@ import {
 import { deliverEmail, emailEnabled, type EmailEnv } from "../../server/email/deliver";
 import { normalizeEmail } from "../../server/email/limits";
 import { accessTokenFor, checkPassword, hashPassword, isValidAccessToken } from "../../server/password";
+import { LIMITS, takeSlot, type Slot } from "../../server/rateLimit";
 import { renderHostLinksEmail, renderRsvpEmail, rsvpCalendarAttachment, type EmailEvent } from "../../server/email/templates";
 import { verifyTurnstile } from "../../server/turnstile";
 
@@ -29,6 +30,9 @@ const TIME_RE = /^\d{2}:\d{2}$/;
 
 const MAX_URL_LENGTH = 2000;
 const MAX_PASSWORD_LENGTH = 100;
+// For new passwords only: POST /api/verify still accepts older, shorter ones.
+// Keep in step with MIN_PASSWORD_LENGTH in src/lib/password.ts.
+const MIN_PASSWORD_LENGTH = 6;
 // Upper bounds on list inputs. Far above anything the UI sends, low enough that
 // one request cannot turn into thousands of statements.
 const MAX_BRING_ITEMS = 100;
@@ -101,6 +105,13 @@ function err(msg: string, status = 400) {
   return json({ error: msg }, status);
 }
 
+/** The response for a request over one of the limits in server/rateLimit.ts. */
+function tooMany(slot: Slot) {
+  const response = err(slot.message, 429);
+  response.headers.set("Retry-After", String(slot.retryAfter));
+  return response;
+}
+
 // ---- Input parsing. Each helper returns undefined for an absent field and
 // rejects a present field of the wrong type, so a malformed request is a 400
 // rather than a crash (500) or a wrongly typed value written to the database.
@@ -158,6 +169,13 @@ function optPassword(value: unknown): string | undefined {
   return s ? s : undefined;
 }
 
+/** A password being set, as opposed to one being checked. */
+function optNewPassword(value: unknown): string | undefined {
+  const s = optPassword(value);
+  if (s && s.trim().length < MIN_PASSWORD_LENGTH) throw new HttpError(`password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+  return s;
+}
+
 // ---- Access checks.
 
 interface GuestEvent {
@@ -200,6 +218,8 @@ interface EmailRequest {
   address: string;
   /** Whether the bot check passed. Nothing is sent without it. */
   verified: boolean;
+  /** Whether this network has asked for too many emails today. */
+  limited: boolean;
 }
 
 /**
@@ -215,7 +235,9 @@ async function readEmailRequest(env: Env, request: Request, body: Record<string,
   const address = normalizeEmail(raw);
   if (!address) throw new HttpError("Enter a valid email address");
   const verified = await verifyTurnstile(env.TURNSTILE_SECRET_KEY, body.turnstile_token, request.headers.get("CF-Connecting-IP"));
-  return { address, verified };
+  // After the bot check, so failed checks can't use up a shared network's emails.
+  const limited = verified && !(await takeSlot(env.DB, request, LIMITS.email)).allowed;
+  return { address, verified, limited };
 }
 
 // ---- Bring list.
@@ -391,6 +413,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
     // POST /api/upload - Upload banner to R2
     if (request.method === "POST" && path === "upload") {
+      const slot = await takeSlot(db, request, LIMITS.upload);
+      if (!slot.allowed) return tooMany(slot);
+
       let formData: FormData;
       try {
         formData = await request.formData();
@@ -414,6 +439,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
     // POST /api/create - Create a new event
     if (request.method === "POST" && path === "create") {
+      const slot = await takeSlot(db, request, LIMITS.create);
+      if (!slot.allowed) return tooMany(slot);
+
       const body = await readJson(request);
       const name = reqString(body.name, "name", 200);
       const event_date = reqString(body.event_date, "event_date", 10);
@@ -433,7 +461,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const bring_list_message = optString(body.bring_list_message, "bring_list_message", 5000);
       const guest_visibility = body.guest_visibility ?? "full";
       if (!VISIBILITIES.includes(guest_visibility as typeof VISIBILITIES[number])) return err("invalid guest_visibility");
-      const password = optPassword(body.password);
+      const password = optNewPassword(body.password);
       const bringItems = optList(body.bring_items, "bring_items", MAX_BRING_ITEMS);
       const email = await readEmailRequest(env, request, body);
 
@@ -468,7 +496,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
       if (!email) return json({ id, admin_token });
       // The event exists now, so email is best effort from here on.
-      const status = email.verified
+      const status = email.limited ? "limited" : email.verified
         ? await deliverEmail(env, db, id, email.address, () => ({
             email: renderHostLinksEmail({
               origin: url.origin, event: { id, name, event_date }, adminToken: admin_token, hasPassword: password_hash !== null,
@@ -490,8 +518,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const password = optPassword(body.password);
       if (!password) return json({ valid: false });
 
+      // Only wrong guesses count, but the slot is taken before the password is
+      // checked, so a burst of parallel guesses can't all get in under the limit.
+      const slot = await takeSlot(db, request, LIMITS.verify, eventId);
+      if (!slot.allowed) return tooMany(slot);
       const { valid, rehash } = await checkPassword(password, row.password_hash);
       if (!valid) return json({ valid: false });
+      await slot.refund();
 
       let hash = row.password_hash;
       if (rehash) {
@@ -588,6 +621,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     if (request.method === "POST" && path === "rsvp") {
       const body = await readJson(request);
       if (body.honeypot) return json({ success: true });
+      const slot = await takeSlot(db, request, LIMITS.rsvp);
+      if (!slot.allowed) return tooMany(slot);
       const guestName = reqString(body.guest_name, "guest_name", 100);
       const event = await requireGuestAccess(db, body.event_id, body.access_token);
 
@@ -618,7 +653,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const reserved = readReserved(results);
       if (!email) return json({ ...normalizeRsvp(row), reserved });
 
-      const status = emailEvent
+      const status = email.limited ? "limited" : emailEvent
         ? await deliverEmail(env, db, event.id, email.address, () => ({
             email: renderRsvpEmail({
               origin: url.origin,
@@ -682,7 +717,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       // A string sets or changes the password; null removes it. Either way the
       // hash changes, which invalidates every guest access token issued so far.
       if (body.password !== undefined) {
-        const password = optPassword(body.password);
+        const password = optNewPassword(body.password);
         updates.set("password_hash", password ? await hashPassword(password) : null);
       }
 

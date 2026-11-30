@@ -84,12 +84,12 @@ describe("event passwords", () => {
   });
 
   it("invalidates old tokens when the host changes or removes the password", async () => {
-    const { id, admin_token } = await createEvent({ password: "first" });
-    const token = (await call("POST", "verify", { event_id: id, password: "first" })).body.access_token;
+    const { id, admin_token } = await createEvent({ password: "first-one" });
+    const token = (await call("POST", "verify", { event_id: id, password: "first-one" })).body.access_token;
 
-    await call("PUT", "admin/update", { event_id: id, admin_token, password: "second" });
+    await call("PUT", "admin/update", { event_id: id, admin_token, password: "second-one" });
     expect((await call("GET", `event?id=${id}`, undefined, { "X-Event-Access": token })).status).toBe(403);
-    expect((await call("POST", "verify", { event_id: id, password: "second" })).body.valid).toBe(true);
+    expect((await call("POST", "verify", { event_id: id, password: "second-one" })).body.valid).toBe(true);
 
     await call("PUT", "admin/update", { event_id: id, admin_token, password: null });
     expect((await call("GET", `event?id=${id}`)).status).toBe(200);

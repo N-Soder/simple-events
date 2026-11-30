@@ -6,6 +6,13 @@ export class ApiError extends Error {
   }
 }
 
+// For a response that isn't JSON. Our own 429s say how long to wait; one from a
+// Cloudflare rate limiting rule is an HTML page.
+function fallbackError(res: Response): string {
+  if (res.status === 429) return "Too many requests. Wait a minute and try again.";
+  return res.statusText || "Unexpected server response";
+}
+
 // The JSON response boundary is intentionally untyped (`any`); callers cast the
 // result to the typed interface they expect. This keeps the fetch helper simple
 // while letting the rest of the app be type-checked.
@@ -22,7 +29,7 @@ async function apiFetch(path: string, options: RequestInit = {}): Promise<any> {
   try {
     data = await res.json();
   } catch {
-    data = { error: res.statusText || "Unexpected server response" };
+    data = { error: fallbackError(res) };
   }
   if (!res.ok) throw new ApiError(data.error || "API error", res.status);
   return data;
@@ -188,7 +195,7 @@ export async function uploadBanner(file: File): Promise<string> {
   try {
     data = await res.json() as { url?: string; error?: string };
   } catch {
-    data = { error: res.statusText || "Unexpected server response" };
+    data = { error: fallbackError(res) };
   }
   if (!res.ok) throw new Error(data.error || "Upload failed");
   return data.url!;
