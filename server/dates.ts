@@ -3,8 +3,8 @@
 // "today" or the last day of the window without being told no.
 //
 // Why validate at all: SQLite's date() is NULL for a month or day that is out of
-// range ('2026-99-99'), so the retention worker's `date(event_date) < ...` never
-// matches such a row and it would live forever. A day from 29 to 31 that the month
+// range ('2026-99-99'), so the retention worker has to compare such a row as text,
+// and only removes it once it reads as long past. A day from 29 to 31 that the month
 // lacks is rolled over instead ('2026-02-31' is 2026-03-03), so the row expires on
 // a date the host never picked. A shape check (`\d{4}-\d{2}-\d{2}`) is not enough.
 

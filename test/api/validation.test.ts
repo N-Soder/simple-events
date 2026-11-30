@@ -1,4 +1,5 @@
-import { env } from "cloudflare:test";
+import { createExecutionContext, createScheduledController, env, waitOnExecutionContext } from "cloudflare:test";
+import cleanupWorker from "../../cleanup-worker/src/index";
 import { describe, expect, it } from "vitest";
 import { onRequest } from "../../functions/api/[[route]]";
 import { checkEventDate, checkEventTime, dateWindow, parseCalendarDate } from "../../server/dates";
@@ -134,6 +135,25 @@ describe("SQLite date()", () => {
   it("is NULL for an out of range month or day, but rolls over a day the month lacks", async () => {
     const row = await env.DB.prepare("SELECT date('2026-99-99') AS bad, date('2026-02-31') AS rolled").first();
     expect(row).toEqual({ bad: null, rolled: "2026-03-03" });
+  });
+});
+
+describe("retention of events with impossible dates", () => {
+  it("deletes them once long past, and never while they read as a future date", async () => {
+    const thisYear = new Date().getUTCFullYear();
+    const gone = ["2020-99-99", "2020-13-45", isoDate(-100)];
+    const kept = [`${thisYear + 1}-99-99`, `${thisYear}-99-99`, "9999-99-99", "9999-12-31", isoDate(-30), isoDate(0), futureDate(), "not a date", ""];
+    const insert = env.DB.prepare("INSERT INTO events (id, name, event_date, admin_token) VALUES (?, 'x', ?, ?)");
+    await env.DB.batch([...gone, ...kept].map((d) => insert.bind(`ret:${d}`, d, crypto.randomUUID())));
+    await env.DB.prepare("INSERT INTO rsvps (id, event_id, guest_name, adults, kids, manage_code) VALUES ('ret-r', 'ret:2020-99-99', 'Ada', 1, 0, 'ret-m')").run();
+
+    const ctx = createExecutionContext();
+    await cleanupWorker.scheduled(createScheduledController() as unknown as ScheduledEvent, env, ctx);
+    await waitOnExecutionContext(ctx);
+
+    const { results } = await env.DB.prepare("SELECT event_date FROM events WHERE id LIKE 'ret:%'").all<{ event_date: string }>();
+    expect(results.map((r) => r.event_date).sort()).toEqual([...kept].sort());
+    expect(await env.DB.prepare("SELECT 1 FROM rsvps WHERE id = 'ret-r'").first()).toBeNull();
   });
 });
 

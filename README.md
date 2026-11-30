@@ -90,9 +90,12 @@ clock times (`00:00` to `23:59`). The date pickers use the same window
 (`src/lib/eventDate.ts`). On `PUT /api/admin/update`, a value equal to what is
 already stored is always accepted, so an old event can still have its other details
 edited. Impossible dates matter because of SQLite's `date()` in the retention worker:
-it is NULL when the month or day is out of range (`2026-99-99`), so such a row would
-never be deleted, and it rolls a day the month lacks into the next one (`2026-02-31`
-becomes `2026-03-03`), so that row would expire on a date nobody picked. `MAX_UPLOAD_BYTES` in `src/lib/bannerImage.ts` and
+it is NULL when the month or day is out of range (`2026-99-99`). The worker compares
+any such row left from before validation as text, so it is removed once it reads as
+more than 90 days past and never while it reads as a future date. It also rolls a day the month lacks into the next one (`2026-02-31`
+becomes `2026-03-03`), so that row would expire on a date nobody picked.
+
+`MAX_UPLOAD_BYTES` in `src/lib/bannerImage.ts` and
 `MAX_BANNER_BYTES` in `functions/api/[[route]].ts` are the same number on purpose.
 
 ## Optional email

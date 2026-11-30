@@ -56,8 +56,17 @@ async function purgeCounters(env: Env): Promise<void> {
 }
 
 async function deleteExpiredEvents(env: Env): Promise<void> {
+  // date() is NULL for a month or day that is out of range ('2020-99-99'), so
+  // those rows, written before dates were validated, are compared as text. Both
+  // sides are YYYY-MM-DD, so one that reads as later than the cutoff is kept,
+  // and anything not in that shape is left alone.
+  const cutoff = `date('now', '-${RETENTION_DAYS} days')`;
   const { results } = await env.DB.prepare(
-    `SELECT id, banner_url FROM events WHERE date(event_date) < date('now', '-${RETENTION_DAYS} days')`
+    `SELECT id, banner_url FROM events
+     WHERE date(event_date) < ${cutoff}
+        OR (date(event_date) IS NULL
+            AND event_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+            AND event_date < ${cutoff})`
   ).all<{ id: string; banner_url: string | null }>();
 
   if (!results || results.length === 0) {
