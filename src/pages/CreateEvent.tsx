@@ -26,6 +26,7 @@ import { normalizeUrl } from "@/lib/url";
 import { messageForMode, OPEN_LIST_MESSAGE, type BringListMode } from "@/lib/bringList";
 import EmailField, { type EmailFieldHandle } from "@/components/EmailField";
 import { useEmailConfig } from "@/hooks/use-email-config";
+import { eventDateBounds, eventDateProblem } from "@/lib/eventDate";
 import { isValidEmail, rememberEmailNotice } from "@/lib/email";
 
 const schema = z.object({
@@ -37,6 +38,9 @@ const schema = z.object({
   location: z.string().trim().max(500).optional(),
   password: z.string().max(100).optional(),
   guest_visibility: z.enum(["full", "count_only", "hidden"]),
+}).refine((d) => !eventDateProblem(d.event_date), {
+  message: "Pick a date within the next 3 years (or the last year).",
+  path: ["event_date"],
 }).refine((d) => !d.event_end_time || !!d.event_time, {
   message: "Set a start time first",
   path: ["event_end_time"],
@@ -231,7 +235,7 @@ const Index = () => {
               <div className="grid gap-4 sm:grid-cols-[1.15fr_1fr_1fr]">
                 <div>
                   <Label htmlFor="event_date"><CalendarDays className="mr-1.5 inline h-4 w-4" />Date <span aria-hidden="true">*</span></Label>
-                  <Input id="event_date" type="date" {...register("event_date")} className="mt-1.5" aria-invalid={!!errors.event_date} aria-describedby={errors.event_date ? "date-error" : undefined} />
+                  <Input id="event_date" type="date" min={eventDateBounds().min} max={eventDateBounds().max} {...register("event_date")} className="mt-1.5" aria-invalid={!!errors.event_date} aria-describedby={errors.event_date ? "date-error" : undefined} />
                   {errors.event_date && <p id="date-error" className="field-error">{errors.event_date.message}</p>}
                 </div>
                 <div>

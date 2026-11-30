@@ -65,6 +65,7 @@ import {
   OPEN_LIST_MESSAGE,
   type BringListMode,
 } from "@/lib/bringList";
+import { eventDateBounds, eventDateProblem } from "@/lib/eventDate";
 import { DEFAULT_DURATION_HOURS } from "@/lib/ics";
 import { getMyEvent, removeMyEvent, RETENTION_DAYS, saveMyEvent, setMyEventGuestLink } from "@/lib/myEvents";
 import { detectTimeZone } from "@/lib/timezone";
@@ -743,6 +744,8 @@ const AdminPage = () => {
                     <Input
                       id="admin-event-date"
                       type="date"
+                      min={data && eventDateProblem(data.event.event_date) ? undefined : eventDateBounds().min}
+                      max={data && eventDateProblem(data.event.event_date) ? undefined : eventDateBounds().max}
                       value={eventDate}
                       onChange={(event) => setEventDate(event.target.value)}
                       className="mt-1.5"

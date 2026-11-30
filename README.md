@@ -73,7 +73,22 @@ anything is uploaded (`src/lib/bannerImage.ts`):
   size limit instead, and the crop control is hidden for them.
 
 The server still validates type and size (`functions/api`), since none of the above
-can be trusted from the client. `MAX_UPLOAD_BYTES` in `src/lib/bannerImage.ts` and
+can be trusted from the client. It does not believe the claimed MIME type either:
+`POST /api/upload` reads the leading bytes (`server/imageType.ts`) and requires them
+to match, for JPEG, PNG, GIF (87a/89a), WebP (`RIFF....WEBP`) and AVIF (an `ftyp` box
+naming `avif`/`avis`). Anything else, including empty or truncated files and
+HTML renamed to `.png`, gets a 415 and nothing is written to R2. SVG stays excluded.
+
+## Event dates and times
+
+`event_date` must be a real calendar date (no `2026-02-31`, no Feb 29 in a non-leap
+year) between one year ago and three years ahead, with a day of slack each side for
+timezones (UTC, `server/dates.ts`). `event_time` / `event_end_time` must be real
+clock times (`00:00` to `23:59`). The date pickers use the same window
+(`src/lib/eventDate.ts`). On `PUT /api/admin/update`, a value equal to what is
+already stored is always accepted, so an old event can still have its other details
+edited. Impossible dates matter because SQLite's `date()` is NULL for them, so the
+retention worker would never delete such a row. `MAX_UPLOAD_BYTES` in `src/lib/bannerImage.ts` and
 `MAX_BANNER_BYTES` in `functions/api/[[route]].ts` are the same number on purpose.
 
 ## Optional email
