@@ -15,7 +15,15 @@ vi.mock("@/lib/api", async () => ({
 const turnstile = vi.hoisted(() => ({ loadTurnstile: vi.fn(), actions: [] as string[] }));
 vi.mock("@/lib/turnstile", () => turnstile);
 
-const Created = () => <pre data-testid="created-state">{JSON.stringify(useLocation().state)}</pre>;
+const Created = () => {
+  const { search, hash, state } = useLocation();
+  return (
+    <>
+      <pre data-testid="created-url">{search + hash}</pre>
+      <pre data-testid="created-state">{JSON.stringify(state)}</pre>
+    </>
+  );
+};
 
 const renderCreate = () =>
   render(
@@ -72,6 +80,7 @@ describe("CreateEvent email", () => {
     const state = await screen.findByTestId("created-state");
     expect(api.createEvent.mock.calls[0][0]).toMatchObject({ email: "ada@example.com", turnstile_token: "tok-1" });
     expect(turnstile.actions).toEqual(["create"]);
+    expect(screen.getByTestId("created-url")).toHaveTextContent(/^\?id=e1#token=t1$/);
     // The address must not go into router state: that is written to the
     // browser's history entry and outlives the page.
     expect(state.textContent).not.toContain("ada@example.com");

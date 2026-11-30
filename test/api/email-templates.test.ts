@@ -13,7 +13,7 @@ describe("renderHostLinksEmail", () => {
     const email = renderHostLinksEmail({ origin, event, adminToken: "tok123", hasPassword: false });
     expect(email.subject).toBe("Your event links");
     for (const part of [email.html, email.text]) {
-      expect(part).toContain("https://events.test/admin/ev1?token=tok123");
+      expect(part).toContain("https://events.test/admin/ev1#token=tok123");
       expect(part).toContain("https://events.test/event/ev1");
       expect(part).toContain("Saturday 1 June 2030");
       expect(part).toContain("https://events.test/privacy");
