@@ -13,7 +13,12 @@ const EMAIL_ENV = {
   TURNSTILE_SECRET_KEY: "secret-key",
 };
 
+// What the Turnstile stub reports as the widget's action: the one for the last
+// endpoint called, which is what a real widget on that page would have used.
+let lastPath = "";
+
 async function call(method: string, path: string, body?: unknown, extraEnv: Record<string, unknown> = EMAIL_ENV) {
+  lastPath = path;
   const request = new Request(`https://events.test/api/${path}`, {
     method,
     headers: { "Content-Type": "application/json" },
@@ -24,11 +29,14 @@ async function call(method: string, path: string, body?: unknown, extraEnv: Reco
 }
 
 /** Stub Turnstile and Resend. `sent` collects what was posted to Resend. */
-function stubOutbound({ turnstile = true, resendStatus = 200 } = {}) {
+function stubOutbound(
+  { turnstile = true, resendStatus = 200, hostname = "events.test", action }:
+  { turnstile?: boolean; resendStatus?: number; hostname?: string; action?: string } = {},
+) {
   const sent: Array<{ payload: Json; headers: Record<string, string> }> = [];
   const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const target = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (target.startsWith("https://challenges.cloudflare.com/")) return Response.json({ success: turnstile });
+    if (target.startsWith("https://challenges.cloudflare.com/")) return Response.json({ success: turnstile, hostname, action: action ?? (lastPath === "rsvp" ? "rsvp" : "create") });
     if (target === "https://api.resend.com/emails") {
       sent.push({ payload: JSON.parse(init!.body as string), headers: init!.headers as Record<string, string> });
       return resendStatus === 200 ? Response.json({ id: "email_1" }) : new Response("nope", { status: resendStatus });
@@ -87,7 +95,7 @@ describe("creating an event", () => {
     const { payload, headers } = sent[0];
     expect(payload.from).toBe(EMAIL_ENV.EMAIL_FROM);
     expect(payload.to).toEqual(["ada@example.com"]);
-    expect(payload.subject).toBe("Your links for Park picnic");
+    expect(payload.subject).toBe("Your event links");
     expect(payload.html).toContain(`https://events.test/admin/${res.body.id}?token=${res.body.admin_token}`);
     expect(payload.text).toContain(`https://events.test/event/${res.body.id}`);
     expect(payload.text).toContain("Guests will need the password you set");
@@ -125,6 +133,17 @@ describe("creating an event", () => {
     expect(await rows("events")).toHaveLength(1);
     expect(await rows("email_sends")).toHaveLength(0);
     expect(sent).toHaveLength(0);
+  });
+
+  it("sends nothing when the token was issued for another hostname or action", async () => {
+    for (const wrong of [{ hostname: "evil.example" }, { action: "rsvp" }]) {
+      const { sent } = stubOutbound(wrong);
+      const res = await call("POST", "create", newEvent(withEmail()));
+      expect(res.status).toBe(200);
+      expect(res.body.email).toBe("failed");
+      expect(sent).toHaveLength(0);
+      vi.restoreAllMocks();
+    }
   });
 
   it("still creates the event when Resend fails", async () => {
@@ -165,13 +184,29 @@ describe("replying to an event", () => {
 
     const { payload } = sent[0];
     expect(payload.to).toEqual(["ada@example.com"]);
-    expect(payload.subject).toBe("You’re going to Park picnic");
+    expect(payload.subject).toBe("Your RSVP is saved");
     expect(payload.text).toContain(`https://events.test/event/${event.id}#manage=${res.body.id}.${res.body.manage_code}`);
     expect(payload.text).toContain(`${longDate(futureDate())}, 6:30 pm (Australia/Perth)`);
     expect(payload.text).toContain("2 adults, 1 kid");
     expect(payload.attachments).toHaveLength(1);
     expect(payload.attachments[0].filename).toBe("park-picnic.ics");
     expect(atob(payload.attachments[0].content)).toContain("SUMMARY:Park picnic");
+  });
+
+  it("never carries the map link, and keeps hostile text inert", async () => {
+    const { sent } = stubOutbound();
+    const event = (await call("POST", "create", newEvent({
+      name: "Win a prize at www.evil.example", location: "http://evil.example/pay", location_url: "https://maps.example/pin",
+    }))).body;
+    await call("POST", "rsvp", withEmail({ event_id: event.id, guest_name: "boss@evil.example" }));
+    const { payload } = sent[0];
+    const ics = atob(payload.attachments[0].content);
+    for (const part of [payload.html, payload.text, ics]) {
+      expect(part).not.toContain("maps.example");
+      expect(part).not.toContain("evil.example");
+      expect(part).not.toContain("http://evil");
+    }
+    expect(payload.text).toContain("See the event page");
   });
 
   it("lists what the guest is bringing", async () => {

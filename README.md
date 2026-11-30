@@ -13,7 +13,7 @@ A lightweight web app for creating private event pages and coordinating RSVPs, n
   browser resizes it to at most 1600 px wide and re-encodes it as WebP before it is
   uploaded, so a 12 MB phone photo is stored as roughly 100 KB
 - Optional password protection, which can be added, changed or removed later
-- Control guest list visibility: full names, count only, or hidden
+- Control guest list visibility: full names, count only, or hidden (bring list names and notes follow the same setting; guests always see their own notes)
 - Optional bring list: define items with quantities so guests can claim what they'll bring
 - Admin dashboard to view all RSVPs, manage bring list items, and delete entries
 - Events are deleted 90 days after their date (see the retention worker below)
@@ -119,6 +119,19 @@ unless the deployment is configured to send (see `GET /api/config`).
   page shows the links to copy instead. Each IP is also held to 20 emails a day
   (see "Rate limits" under Security notes). The Turnstile script is loaded only once
   someone types an address.
+  The server also requires the check to name this
+  site's hostname and the right action (`create` or `rsvp`); Cloudflare's
+  documented always-pass test secrets return placeholder values, so only those
+  skip the hostname and action comparison, for local development.
+- **Emails are hardened against phishing.** Anyone can enter anyone's
+  address, so the event name, location and guest and item names in an email are
+  attacker text. Both subjects are fixed ("Your RSVP is saved", "Your event
+  links"), the map link (`location_url`) is never in the guest email, its
+  Google Calendar link or its `.ics` (the in-app calendar exports keep it), text
+  is truncated, link-like text (URLs, `www.`, domains, addresses) is defused so
+  mail clients do not make it clickable, and a location that looks like a link
+  is replaced with "See the event page". Each email says the details were
+  written by the host.
 
 ## Tech stack
 

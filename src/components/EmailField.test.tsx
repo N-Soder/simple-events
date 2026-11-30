@@ -28,7 +28,7 @@ function Harness({ handle }: { handle: React.RefObject<EmailFieldHandle> }) {
   const [value, setValue] = useState("");
   return (
     <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <EmailField ref={handle} id="email" label="Email me the links" hint="Used once. Not stored." value={value} onChange={setValue} siteKey="site-key" />
+      <EmailField ref={handle} id="email" label="Email me the links" hint="Used once. Not stored." value={value} onChange={setValue} siteKey="site-key" action="rsvp" />
     </MemoryRouter>
   );
 }
@@ -55,7 +55,7 @@ describe("EmailField", () => {
 
     await act(async () => type("ada@example.com"));
     expect(api.render).toHaveBeenCalledTimes(1);
-    expect(api.render.mock.calls[0][1]).toMatchObject({ sitekey: "site-key", appearance: "interaction-only" });
+    expect(api.render.mock.calls[0][1]).toMatchObject({ sitekey: "site-key", action: "rsvp", appearance: "interaction-only" });
     await expect(handle.current!.getToken()).resolves.toBe("tok-1");
   });
 

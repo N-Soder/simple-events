@@ -2,7 +2,6 @@
 // passed in, and every piece of user-supplied text is escaped on the way out.
 
 import { buildIcs, googleCalendarUrl, icsFilename, type CalendarEvent } from "../../src/lib/ics";
-import { isSafeHttpUrl } from "../../src/lib/url";
 import type { EmailAttachment } from "./resend";
 
 export interface RenderedEmail {
@@ -48,8 +47,52 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-/** Collapse line breaks and control characters, so a name is safe as a subject. */
+/** Collapse line breaks and control characters into single spaces. */
 const oneLine = (value: string) => value.replace(/[\p{Cc}\s]+/gu, " ").trim();
+
+// Anyone can enter anyone's address, so every piece of event text in an email
+// (name, location, guest and item names) is written by a possible attacker.
+// These helpers keep it short and stop mail clients turning it into links.
+const MAX_NAME = 80;
+const MAX_LOCATION = 100;
+const MAX_GUEST = 40;
+const MAX_ITEM = 40;
+const MAX_ITEMS = 10;
+const NO_LINK_LOCATION = "See the event page";
+
+/** Looks like something a mail client would make clickable. */
+const LINK_LIKE = /:\/\/|\bwww\b|@|[\p{L}\p{N}-]\.\p{L}{2,}|\d\.\d+\.\d+\.\d/iu;
+
+function truncate(value: string, max: number): string {
+  const chars = Array.from(value);
+  return chars.length <= max ? value : `${chars.slice(0, max - 1).join("").trimEnd()}…`;
+}
+
+/**
+ * Break up link-like tokens so they stay readable but are not clickable:
+ * "http://evil.example" becomes "http[://]evil[.]example". Ordinary text such
+ * as "St. John's" or "Dr. Smith" is left alone, because a dot only counts when
+ * two letters follow it directly.
+ */
+function defuse(value: string): string {
+  return value
+    .replace(/:\/\//g, "[://]")
+    .replace(/@/g, "[at]")
+    .replace(/(?<=[\p{L}\p{N}-])\.(?=\p{L}{2})/gu, "[.]")
+    // Dotted numbers such as 192.168.0.1 (but not 3.5).
+    .replace(/(?<=\d)\.(?=\d+\.\d+\.\d)|(?<=\d\.\d+)\.(?=\d+\.\d)|(?<=\d\.\d+\.\d+)\.(?=\d)/g, "[.]");
+}
+
+/** Attacker-written text: one line, a sensible length, nothing clickable. */
+const safeText = (value: string, max: number) => defuse(truncate(oneLine(value), max));
+
+/** A location that looks like a link is not shown: the event page has it. */
+const safeLocation = (value: string) => {
+  const line = oneLine(value);
+  return LINK_LIKE.test(line) ? NO_LINK_LOCATION : safeText(line, MAX_LOCATION);
+};
+
+const HOST_WROTE = "The event details above were written by the host, not by Simple Events. If you weren’t expecting this email, you can ignore it.";
 
 // Names are spelled out by hand rather than through Intl, because the Workers
 // runtime does not carry locale data for anything but en-US.
@@ -149,10 +192,10 @@ export function renderHostLinksEmail(input: {
   hasPassword: boolean;
 }): RenderedEmail {
   const { origin, event } = input;
-  const name = oneLine(event.name);
+  const name = safeText(event.name, MAX_NAME);
   return render({
     origin,
-    subject: `Your links for ${name}`,
+    subject: "Your event links",
     eyebrow: "Event created",
     heading: `${name} is ready to share`,
     intro: "Here are the two links for your event. Send the guest link to the people you’re inviting, and keep the admin link to yourself.",
@@ -166,14 +209,23 @@ export function renderHostLinksEmail(input: {
       // The password is deliberately not in this email.
       ...(input.hasPassword ? ["Guests will need the password you set. It isn’t included in this email."] : []),
       "Anyone with the dashboard link can edit the event and see every reply, so don’t forward this email.",
+      HOST_WROTE,
     ],
   });
 }
 
 function calendarEvent(origin: string, event: EmailEvent): CalendarEvent {
   // No description: it can be long, and a host may not want it travelling by
-  // email. The link back to the event page carries the detail.
-  return { ...event, url: `${origin}/event/${event.id}` };
+  // email. No location_url either: a link of the host's choosing has no place
+  // in mail sent to someone who may never have heard of the event. The link
+  // back to the event page carries the detail.
+  return {
+    ...event,
+    name: safeText(event.name, MAX_NAME),
+    location: event.location ? safeLocation(event.location) : null,
+    location_url: null,
+    url: `${origin}/event/${event.id}`,
+  };
 }
 
 /** Sent to a guest who asked for a confirmation when they replied. */
@@ -185,27 +237,32 @@ export function renderRsvpEmail(input: {
   hour12: boolean;
 }): RenderedEmail {
   const { origin, event, rsvp } = input;
-  const name = oneLine(event.name);
-  const link = isSafeHttpUrl(event.location_url) ? event.location_url : undefined;
+  const name = safeText(event.name, MAX_NAME);
+  const guest = safeText(rsvp.guest_name, MAX_GUEST);
 
   const rows: Row[] = [{ label: "When", value: formatWhen(event, input.hour12) }];
-  if (event.location) rows.push({ label: "Where", value: oneLine(event.location), href: link });
-  else if (link) rows.push({ label: "Where", value: new URL(link).host, href: link });
+  // The map link (location_url) is never shown here: see calendarEvent.
+  if (event.location) rows.push({ label: "Where", value: safeLocation(event.location) });
   rows.push({ label: "Guests", value: `${plural(rsvp.adults, "adult")}${rsvp.kids > 0 ? `, ${plural(rsvp.kids, "kid")}` : ""}` });
-  if (input.bringing.length > 0) rows.push({ label: "Bringing", value: input.bringing.map(oneLine).join(", ") });
+  if (input.bringing.length > 0) {
+    const items = input.bringing.slice(0, MAX_ITEMS).map((item) => safeText(item, MAX_ITEM));
+    const more = input.bringing.length - items.length;
+    rows.push({ label: "Bringing", value: items.join(", ") + (more > 0 ? ` and ${more} more` : "") });
+  }
 
   return render({
     origin,
-    subject: `You’re going to ${name}`,
+    subject: "Your RSVP is saved",
     eyebrow: "Reply saved",
     heading: `You’re going to ${name}`,
-    intro: `Thanks, ${oneLine(rsvp.guest_name)}. Your host has your reply.`,
+    intro: `Thanks, ${guest}. Your host has your reply.`,
     rows,
     button: { label: "View or change my RSVP", href: `${origin}/event/${event.id}#manage=${rsvp.id}.${rsvp.manage_code}` },
     secondary: { label: "Add to Google Calendar", href: googleCalendarUrl(calendarEvent(origin, event)) },
     notes: [
       "A calendar file is attached for Apple Calendar, Outlook and other apps.",
       "The RSVP link lets anyone change your reply, so keep this email to yourself.",
+      HOST_WROTE,
     ],
   });
 }
@@ -214,5 +271,5 @@ export function renderRsvpEmail(input: {
 export function rsvpCalendarAttachment(origin: string, event: EmailEvent): EmailAttachment {
   let binary = "";
   for (const byte of new TextEncoder().encode(buildIcs(calendarEvent(origin, event)))) binary += String.fromCharCode(byte);
-  return { filename: icsFilename(event.name), content: btoa(binary), content_type: "text/calendar" };
+  return { filename: icsFilename(safeText(event.name, MAX_NAME)), content: btoa(binary), content_type: "text/calendar" };
 }
