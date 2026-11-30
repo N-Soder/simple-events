@@ -6,6 +6,13 @@ export class ApiError extends Error {
   }
 }
 
+// For a response that isn't JSON. Our own 429s say how long to wait; one from a
+// Cloudflare rate limiting rule is an HTML page.
+function fallbackError(res: Response): string {
+  if (res.status === 429) return "Too many requests. Wait a minute and try again.";
+  return res.statusText || "Unexpected server response";
+}
+
 // The JSON response boundary is intentionally untyped (`any`); callers cast the
 // result to the typed interface they expect. This keeps the fetch helper simple
 // while letting the rest of the app be type-checked.
@@ -22,10 +29,20 @@ async function apiFetch(path: string, options: RequestInit = {}): Promise<any> {
   try {
     data = await res.json();
   } catch {
-    data = { error: res.statusText || "Unexpected server response" };
+    data = { error: fallbackError(res) };
   }
   if (!res.ok) throw new ApiError(data.error || "API error", res.status);
   return data;
+}
+
+/**
+ * A secret from a link, as a header so it stays out of the request URL. Headers
+ * only take plain ASCII and fetch throws a TypeError for anything else, so a
+ * mangled link is reported as the invalid link it is, not as a network error.
+ */
+function secretHeader(name: string, value: string): Record<string, string> {
+  if (!/^[\x21-\x7e]+$/.test(value)) throw new ApiError("Invalid link", 403);
+  return { [name]: value };
 }
 
 export type EmailStatus = "sent" | "failed" | "limited";
@@ -98,8 +115,8 @@ export async function getEvent(id: string, accessToken?: string) {
 }
 
 export async function getAdminEvent(id: string, token: string) {
-  const params = new URLSearchParams({ id, token });
-  return apiFetch(`admin?${params.toString()}`);
+  const params = new URLSearchParams({ id });
+  return apiFetch(`admin?${params.toString()}`, { headers: secretHeader("X-Admin-Token", token) });
 }
 
 /** What the server actually recorded against a guest's bring list claims. */
@@ -156,8 +173,8 @@ export async function adminDeleteRsvp(event_id: string, admin_token: string, rsv
 }
 
 export async function getRsvpByManageCode(event_id: string, rsvp_id: string, manage_code: string) {
-  const params = new URLSearchParams({ event_id, rsvp_id, code: manage_code });
-  return apiFetch(`rsvp/manage?${params.toString()}`);
+  const params = new URLSearchParams({ event_id, rsvp_id });
+  return apiFetch(`rsvp/manage?${params.toString()}`, { headers: secretHeader("X-Manage-Code", manage_code) });
 }
 
 export async function updateRsvp(params: {
@@ -188,7 +205,7 @@ export async function uploadBanner(file: File): Promise<string> {
   try {
     data = await res.json() as { url?: string; error?: string };
   } catch {
-    data = { error: res.statusText || "Unexpected server response" };
+    data = { error: fallbackError(res) };
   }
   if (!res.ok) throw new Error(data.error || "Upload failed");
   return data.url!;

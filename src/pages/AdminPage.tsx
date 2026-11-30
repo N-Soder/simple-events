@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -49,6 +49,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
+import { adminPath, useAdminToken } from "@/lib/adminToken";
 import {
   adminAddBringItem,
   adminDeleteBringItem,
@@ -65,9 +66,11 @@ import {
   OPEN_LIST_MESSAGE,
   type BringListMode,
 } from "@/lib/bringList";
+import { eventDateBounds, eventDateProblem } from "@/lib/eventDate";
 import { DEFAULT_DURATION_HOURS } from "@/lib/ics";
 import { getMyEvent, removeMyEvent, RETENTION_DAYS, saveMyEvent, setMyEventGuestLink } from "@/lib/myEvents";
 import { detectTimeZone } from "@/lib/timezone";
+import { isPasswordTooShort, PASSWORD_HINT, PASSWORD_TOO_SHORT } from "@/lib/password";
 import { normalizeUrl } from "@/lib/url";
 
 interface EventData {
@@ -120,10 +123,29 @@ function formatEventTime(start: string | null, end: string | null): string | nul
   return end ? `${start}–${end}` : start;
 }
 
+/**
+ * Jump to a section without changing the URL: its fragment holds the admin
+ * token, so an ordinary "#section" link would throw that away.
+ */
+function goToSection(sectionId: string) {
+  const section = document.getElementById(sectionId);
+  if (!section) return;
+  section.scrollIntoView();
+  // Keyboard focus moves there too, as it would with an anchor.
+  section.tabIndex = -1;
+  section.focus({ preventScroll: true });
+}
+
 const AdminPage = () => {
-  const { id } = useParams<{ id: string }>();
-  const [params] = useSearchParams();
-  const token = params.get("token") || "";
+  const { id = "" } = useParams<{ id: string }>();
+  const { token, migrating } = useAdminToken(id);
+  if (migrating) return null;
+  // Opening another admin link in this tab can change only the fragment, with
+  // no page load. The key starts afresh, so one link never shows another's data.
+  return <AdminDashboard key={`${id}#${token}`} id={id} token={token} />;
+};
+
+const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -238,6 +260,11 @@ const AdminPage = () => {
     }
     if (requirePassword && !data.event.has_password && !newPassword.trim()) {
       setPasswordError("Enter a password, or turn the password off.");
+      setAccessOpen(true);
+      return;
+    }
+    if (requirePassword && newPassword.trim() && isPasswordTooShort(newPassword)) {
+      setPasswordError(PASSWORD_TOO_SHORT);
       setAccessOpen(true);
       return;
     }
@@ -382,7 +409,7 @@ const AdminPage = () => {
 
   if (loading) {
     return (
-      <main className="min-h-[100dvh] bg-background" aria-busy="true" aria-label="Loading dashboard">
+      <main id="main-content" className="min-h-[100dvh] bg-background" aria-busy="true" aria-label="Loading dashboard">
         <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
           <div className="mb-12">
             <Logo className="h-7 w-auto" />
@@ -402,7 +429,7 @@ const AdminPage = () => {
 
   if (!data && loadFailure === "error") {
     return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
+      <main id="main-content" className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
         <div className="max-w-md text-center" role="alert">
           <LogoMark className="mx-auto h-11 w-11" />
           <h1 className="mt-6 text-3xl">We couldn't load your dashboard</h1>
@@ -415,7 +442,7 @@ const AdminPage = () => {
 
   if (!data) {
     return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
+      <main id="main-content" className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
         <div className="max-w-md text-center">
           <LogoMark className="mx-auto h-11 w-11" />
           <h1 className="mt-6 text-3xl">This admin link doesn't work</h1>
@@ -429,10 +456,10 @@ const AdminPage = () => {
   }
 
   const bareGuestLink = `${window.location.origin}/event/${id}`;
-  const savedGuestLink = getMyEvent(id ?? "")?.guest_link;
+  const savedGuestLink = getMyEvent(id)?.guest_link;
   const guestLink = data.event.has_password && savedGuestLink?.includes("#") ? savedGuestLink : bareGuestLink;
   const guestLinkHasPassword = guestLink !== bareGuestLink;
-  const adminLink = `${window.location.origin}/admin/${id}?token=${token}`;
+  const adminLink = `${window.location.origin}${adminPath(id, token)}`;
   const activeRsvps = data.rsvps.filter((rsvp) => !rsvp.cancelled);
   const totalAdults = activeRsvps.reduce((sum, rsvp) => sum + rsvp.adults, 0);
   const totalKids = activeRsvps.reduce((sum, rsvp) => sum + rsvp.kids, 0);
@@ -443,7 +470,7 @@ const AdminPage = () => {
     `${window.location.origin}/event/${id}#manage=${rsvp.id}.${rsvp.manage_code}`;
 
   return (
-    <main className="min-h-[100dvh] bg-background">
+    <main id="main-content" className="min-h-[100dvh] bg-background">
       <header className="border-b bg-background/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link
@@ -535,20 +562,21 @@ const AdminPage = () => {
         >
           <div className="flex min-w-max gap-1">
             {[
-              ["#sharing", "Sharing"],
-              ["#guests", "Guests"],
-              ["#event-details", "Event details"],
-              ["#event-banner", "Banner"],
-              ["#bring-list", "Bring list"],
-              ["#access", "Access & privacy"],
-            ].map(([href, label]) => (
-              <a
-                key={href}
-                href={href}
+              ["sharing", "Sharing"],
+              ["guests", "Guests"],
+              ["event-details", "Event details"],
+              ["event-banner", "Banner"],
+              ["bring-list", "Bring list"],
+              ["access", "Access & privacy"],
+            ].map(([sectionId, label]) => (
+              <Link
+                key={sectionId}
+                to={adminPath(id, token)}
+                onClick={() => goToSection(sectionId)}
                 className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {label}
-              </a>
+              </Link>
             ))}
           </div>
         </nav>
@@ -743,6 +771,8 @@ const AdminPage = () => {
                     <Input
                       id="admin-event-date"
                       type="date"
+                      min={data && eventDateProblem(data.event.event_date) ? undefined : eventDateBounds().min}
+                      max={data && eventDateProblem(data.event.event_date) ? undefined : eventDateBounds().max}
                       value={eventDate}
                       onChange={(event) => setEventDate(event.target.value)}
                       className="mt-1.5"
@@ -969,8 +999,9 @@ const AdminPage = () => {
                       value={newPassword}
                       onChange={(e) => { setNewPassword(e.target.value); setPasswordError(null); }}
                       aria-invalid={!!passwordError}
-                      aria-describedby={passwordError ? "admin-password-error" : undefined}
+                      aria-describedby={passwordError ? "admin-password-hint admin-password-error" : "admin-password-hint"}
                     />
+                    <p id="admin-password-hint" className="text-xs text-muted-foreground">{PASSWORD_HINT}</p>
                     {passwordError && <p id="admin-password-error" className="field-error">{passwordError}</p>}
                     {newPassword.trim() && (
                       <div className="flex items-center justify-between gap-4 rounded-md border border-border px-4 py-3">

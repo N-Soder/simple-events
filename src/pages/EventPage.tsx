@@ -241,6 +241,14 @@ const EventPage = () => {
         navigate("/not-found", { state: { type: "event" }, replace: true });
         return;
       }
+      // Too many wrong guesses. This says nothing about the password itself, so
+      // show the server's message (which says how long to wait) as it is.
+      if (error instanceof ApiError && error.status === 429) {
+        setPasswordError(error.message);
+        setNeedsPassword(true);
+        setLoading(false);
+        return;
+      }
       setLoadError(true);
       setLoading(false);
     }
@@ -701,6 +709,7 @@ const EventPage = () => {
                     value={email}
                     onChange={(value) => { setEmail(value); setEmailError(undefined); }}
                     siteKey={turnstileSiteKey}
+                    action="rsvp"
                     error={emailError}
                   />
                 )}

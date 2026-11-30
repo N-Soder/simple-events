@@ -8,6 +8,8 @@
  * recoverable any other way.
  */
 
+import { adminPath } from "./adminToken";
+
 const STORAGE_KEY = "simple_events_created";
 const MAX_ENTRIES = 100;
 /** Matches RETENTION_DAYS in cleanup-worker/src/index.ts, which deletes the events. */
@@ -124,5 +126,5 @@ export function getMyEvent(id: string, now = new Date()): StoredEvent | undefine
 }
 
 export function adminLinkFor(event: StoredEvent, origin = window.location.origin): string {
-  return `${origin}/admin/${event.id}?token=${event.admin_token}`;
+  return `${origin}${adminPath(event.id, event.admin_token)}`;
 }

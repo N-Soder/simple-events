@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import bcrypt from "bcryptjs";
 import { describe, expect, it } from "vitest";
 import { onRequest } from "../../functions/api/[[route]]";
+import { SAMPLE_IMAGES, futureDate } from "./helpers";
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -13,18 +14,18 @@ async function call(method: string, path: string, body?: unknown, headers: Recor
   });
   // The API only reads request and env from the Pages context.
   const response = await onRequest({ request, env } as unknown as Parameters<typeof onRequest>[0]);
-  return { status: response.status, body: (await response.json()) as Json };
+  return { status: response.status, headers: response.headers, body: (await response.json()) as Json };
 }
 
 async function createEvent(overrides: Json = {}) {
-  const res = await call("POST", "create", { name: "Picnic", event_date: "2030-06-01", ...overrides });
+  const res = await call("POST", "create", { name: "Picnic", event_date: futureDate(), ...overrides });
   expect(res.status).toBe(200);
   return res.body as { id: string; admin_token: string };
 }
 
 async function upload(): Promise<string> {
   const form = new FormData();
-  form.append("file", new File([new Uint8Array([1, 2, 3])], "b.webp", { type: "image/webp" }));
+  form.append("file", new File([SAMPLE_IMAGES["image/webp"]], "b.webp", { type: "image/webp" }));
   const request = new Request("https://events.test/api/upload", { method: "POST", body: form });
   const response = await onRequest({ request, env } as unknown as Parameters<typeof onRequest>[0]);
   return ((await response.json()) as Json).url;
@@ -56,13 +57,18 @@ describe("guest visibility on the bring list", () => {
 
       const { body } = await call("GET", `event?id=${id}`);
       expect(JSON.stringify(body).includes("Ada Lovelace"), visibility).toBe(hasNames);
-      // What is taken, and any note about it, still shows: guests need it to choose.
+      // What is taken still shows: guests need it to choose. Notes are free text
+      // that can carry a name, so they follow the names.
       expect(body.bring_items[0].committed_quantity).toBe(2);
-      expect(body.bring_items[0].commitments).toEqual([{ guest_name: hasNames ? "Ada Lovelace" : null, quantity: 2, note: "folding ones" }]);
+      expect(body.bring_items[0].commitments).toEqual([
+        { guest_name: hasNames ? "Ada Lovelace" : null, quantity: 2, note: hasNames ? "folding ones" : null },
+      ]);
+      expect(JSON.stringify(body).includes("folding ones"), visibility).toBe(hasNames);
 
       // The host always sees names.
-      const admin = (await call("GET", `admin?id=${id}&token=${admin_token}`)).body;
+      const admin = (await call("GET", `admin?id=${id}`, undefined, { "X-Admin-Token": admin_token })).body;
       expect(admin.bring_items[0].commitments[0].guest_name).toBe("Ada Lovelace");
+      expect(admin.bring_items[0].commitments[0].note).toBe("folding ones");
     }
   });
 });
@@ -84,16 +90,16 @@ describe("event passwords", () => {
   });
 
   it("invalidates old tokens when the host changes or removes the password", async () => {
-    const { id, admin_token } = await createEvent({ password: "first" });
-    const token = (await call("POST", "verify", { event_id: id, password: "first" })).body.access_token;
+    const { id, admin_token } = await createEvent({ password: "first-one" });
+    const token = (await call("POST", "verify", { event_id: id, password: "first-one" })).body.access_token;
 
-    await call("PUT", "admin/update", { event_id: id, admin_token, password: "second" });
+    await call("PUT", "admin/update", { event_id: id, admin_token, password: "second-one" });
     expect((await call("GET", `event?id=${id}`, undefined, { "X-Event-Access": token })).status).toBe(403);
-    expect((await call("POST", "verify", { event_id: id, password: "second" })).body.valid).toBe(true);
+    expect((await call("POST", "verify", { event_id: id, password: "second-one" })).body.valid).toBe(true);
 
     await call("PUT", "admin/update", { event_id: id, admin_token, password: null });
     expect((await call("GET", `event?id=${id}`)).status).toBe(200);
-    expect((await call("GET", `admin?id=${id}&token=${admin_token}`)).body.event.has_password).toBe(false);
+    expect((await call("GET", `admin?id=${id}`, undefined, { "X-Admin-Token": admin_token })).body.event.has_password).toBe(false);
   });
 
   it("accepts legacy bcrypt hashes and upgrades them on first use", async () => {
@@ -116,16 +122,56 @@ describe("admin routes", () => {
     expect((await call("DELETE", "admin/delete-bring-item", { ...bad, item_id: "x" })).status).toBe(403);
     expect((await call("DELETE", "admin/delete-rsvp", { ...bad, rsvp_id: "x" })).status).toBe(403);
     expect((await call("DELETE", "admin/delete-event", bad)).status).toBe(403);
-    expect((await call("GET", `admin?id=${id}&token=nope`)).status).toBe(403);
+    expect((await call("GET", `admin?id=${id}`, undefined, { "X-Admin-Token": "nope" })).status).toBe(403);
+  });
+});
+
+describe("secrets in links", () => {
+  it("takes the admin token from a header, or from the URL for tabs opened before the header existed", async () => {
+    const { id, admin_token } = await createEvent();
+    const header = { "X-Admin-Token": admin_token };
+
+    const ok = await call("GET", `admin?id=${id}`, undefined, header);
+    expect(ok.status).toBe(200);
+    expect(ok.body.event.id).toBe(id);
+    expect(ok.headers.get("Cache-Control")).toBe("no-store");
+
+    expect((await call("GET", `admin?id=${id}`)).status).toBe(400);
+    for (const headers of [{}, header]) {
+      const rejected = await call("GET", `admin?id=${id}&token=${admin_token}`, undefined, headers);
+      expect(rejected.status).toBe(400);
+      expect(rejected.body.error).toContain("X-Admin-Token");
+      expect(rejected.headers.get("Cache-Control")).toBe("no-store");
+    }
+  });
+
+  it("takes the manage code from a header, or from the URL for tabs opened before the header existed", async () => {
+    const { id } = await createEvent();
+    const rsvp = (await call("POST", "rsvp", { event_id: id, guest_name: "Ada" })).body;
+    const path = `rsvp/manage?event_id=${id}&rsvp_id=${rsvp.id}`;
+
+    const ok = await call("GET", path, undefined, { "X-Manage-Code": rsvp.manage_code });
+    expect(ok.status).toBe(200);
+    expect(ok.body.rsvp.guest_name).toBe("Ada");
+    expect(ok.headers.get("Cache-Control")).toBe("no-store");
+
+    expect((await call("GET", path, undefined, { "X-Manage-Code": "nope" })).status).toBe(404);
+    expect((await call("GET", path)).status).toBe(400);
+    expect((await call("GET", `${path}&code=${rsvp.manage_code}`)).status).toBe(200);
+    expect((await call("GET", `${path}&code=nope`)).status).toBe(404);
+  });
+
+  it("leaves the public config cacheable", async () => {
+    expect((await call("GET", "config")).headers.get("Cache-Control")).toContain("public");
   });
 });
 
 describe("banners", () => {
   it("refuses a banner_url that is not one of our uploads or presets", async () => {
     for (const banner_url of ["https://evil.test/x.webp", "/banners/../x", "javascript:alert(1)", "/banners/not-a-uuid.webp"]) {
-      expect((await call("POST", "create", { name: "x", event_date: "2030-01-01", banner_url })).status).toBe(400);
+      expect((await call("POST", "create", { name: "x", event_date: futureDate(), banner_url })).status).toBe(400);
     }
-    expect((await call("POST", "create", { name: "x", event_date: "2030-01-01", banner_url: "/banner-presets/picnic.webp" })).status).toBe(200);
+    expect((await call("POST", "create", { name: "x", event_date: futureDate(), banner_url: "/banner-presets/picnic.webp" })).status).toBe(200);
   });
 
   it("does not let one host delete another host's banner", async () => {
@@ -177,7 +223,7 @@ describe("RSVPs with bring list claims", () => {
   it("lets a guest re-submit their own claims when editing", async () => {
     const { id, itemId } = await signupEvent();
     const rsvp = (await call("POST", "rsvp", { event_id: id, guest_name: "Ada", claim_items: [{ item_id: itemId, quantity: 3 }] })).body;
-    const mine = (await call("GET", `rsvp/manage?event_id=${id}&rsvp_id=${rsvp.id}&code=${rsvp.manage_code}`)).body.claimed_items;
+    const mine = (await call("GET", `rsvp/manage?event_id=${id}&rsvp_id=${rsvp.id}`, undefined, { "X-Manage-Code": rsvp.manage_code })).body.claimed_items;
 
     const res = await call("PUT", "rsvp/update", {
       rsvp_id: rsvp.id, manage_code: rsvp.manage_code, guest_name: "Ada L",
@@ -206,10 +252,10 @@ describe("RSVPs with bring list claims", () => {
 describe("input validation", () => {
   it("answers malformed requests with 400, not 500", async () => {
     expect((await call("POST", "create", "{not json")).status).toBe(400);
-    expect((await call("POST", "create", { name: 42, event_date: "2030-01-01" })).status).toBe(400);
+    expect((await call("POST", "create", { name: 42, event_date: futureDate() })).status).toBe(400);
     const { id } = await createEvent();
     expect((await call("POST", "rsvp", { event_id: id, guest_name: { a: 1 } })).status).toBe(400);
     expect((await call("POST", "rsvp", { event_id: id, guest_name: "Ada", adults: "lots" })).status).toBe(400);
-    expect((await call("POST", "create", { name: "x", event_date: "2030-01-01", bring_items: Array(101).fill("a") })).status).toBe(400);
+    expect((await call("POST", "create", { name: "x", event_date: futureDate(), bring_items: Array(101).fill("a") })).status).toBe(400);
   });
 });

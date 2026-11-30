@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { eventDateBounds } from "@/lib/eventDate";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { vi } from "vitest";
 
@@ -11,14 +12,22 @@ vi.mock("@/lib/api", async () => ({
   ...api,
 }));
 
-const turnstile = vi.hoisted(() => ({ loadTurnstile: vi.fn() }));
+const turnstile = vi.hoisted(() => ({ loadTurnstile: vi.fn(), actions: [] as string[] }));
 vi.mock("@/lib/turnstile", () => turnstile);
 
-const Created = () => <pre data-testid="created-state">{JSON.stringify(useLocation().state)}</pre>;
+const Created = () => {
+  const { search, hash, state } = useLocation();
+  return (
+    <>
+      <pre data-testid="created-url">{search + hash}</pre>
+      <pre data-testid="created-state">{JSON.stringify(state)}</pre>
+    </>
+  );
+};
 
 const renderCreate = () =>
   render(
-    <MemoryRouter initialEntries={["/create"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={["/create"]}>
       <Routes>
         <Route path="/create" element={<CreateEvent />} />
         <Route path="/created" element={<Created />} />
@@ -28,7 +37,7 @@ const renderCreate = () =>
 
 const fillRequired = () => {
   fireEvent.change(screen.getByLabelText(/Event name/), { target: { value: "Park picnic" } });
-  fireEvent.change(screen.getByLabelText(/Date/), { target: { value: "2030-06-01" } });
+  fireEvent.change(screen.getByLabelText(/Date/), { target: { value: eventDateBounds().max.replace(/^(\d+)/, (y) => String(Number(y) - 1)) } });
 };
 
 describe("CreateEvent email", () => {
@@ -36,8 +45,10 @@ describe("CreateEvent email", () => {
     Object.values(api).forEach((fn) => fn.mockReset());
     localStorage.clear();
     let issued = 0;
+    turnstile.actions.length = 0;
     turnstile.loadTurnstile.mockReset().mockResolvedValue({
-      render: (_el: HTMLElement, options: { callback(token: string): void }) => {
+      render: (_el: HTMLElement, options: { action: string; callback(token: string): void }) => {
+        turnstile.actions.push(options.action);
         options.callback(`tok-${++issued}`);
         return "widget-1";
       },
@@ -68,6 +79,8 @@ describe("CreateEvent email", () => {
 
     const state = await screen.findByTestId("created-state");
     expect(api.createEvent.mock.calls[0][0]).toMatchObject({ email: "ada@example.com", turnstile_token: "tok-1" });
+    expect(turnstile.actions).toEqual(["create"]);
+    expect(screen.getByTestId("created-url")).toHaveTextContent(/^\?id=e1#token=t1$/);
     // The address must not go into router state: that is written to the
     // browser's history entry and outlives the page.
     expect(state.textContent).not.toContain("ada@example.com");
@@ -81,6 +94,18 @@ describe("CreateEvent email", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create event" }));
 
     expect(await screen.findByText(/Enter a valid email address/)).toBeInTheDocument();
+    expect(api.createEvent).not.toHaveBeenCalled();
+  });
+
+  it("stops a password that is too short before anything is sent", async () => {
+    renderCreate();
+    fillRequired();
+    fireEvent.click(screen.getByRole("button", { name: /Access & privacy/ }));
+    fireEvent.click(screen.getByRole("switch", { name: "Require a password" }));
+    fireEvent.change(screen.getByPlaceholderText("A simple password for guests"), { target: { value: "short" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create event" }));
+
+    expect(await screen.findByText("Use at least 6 characters.")).toBeInTheDocument();
     expect(api.createEvent).not.toHaveBeenCalled();
   });
 

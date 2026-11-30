@@ -3,12 +3,13 @@ import { ArrowRight, Check, ExternalLink, Laptop, LockKeyhole, Send, ShieldCheck
 import AppHeader from "@/components/AppHeader";
 import { Button } from "@/components/ui/button";
 import { CopyableLink } from "@/components/CopyButton";
+import { adminPath, useAdminToken } from "@/lib/adminToken";
 import { emailNoticeFor } from "@/lib/email";
 
 const EventCreated = () => {
   const [params] = useSearchParams();
   const eventId = params.get("id");
-  const adminToken = params.get("token");
+  const { token: adminToken } = useAdminToken(eventId ?? "");
   // Handed over in router state by CreateEvent, never in the URL.
   const { password, embed } = (useLocation().state ?? {}) as { password?: string; embed?: boolean };
   // Held in memory by CreateEvent, so it is gone after a reload.
@@ -28,7 +29,7 @@ const EventCreated = () => {
 
   const baseGuestLink = `${window.location.origin}/event/${eventId}`;
   const guestLink = password && embed ? `${baseGuestLink}#${password}` : baseGuestLink;
-  const adminLink = `${window.location.origin}/admin/${eventId}?token=${adminToken}`;
+  const adminLink = `${window.location.origin}${adminPath(eventId, adminToken)}`;
 
   const guestDescription = !password
     ? "Anyone you send this link to can open the event."
@@ -88,7 +89,7 @@ const EventCreated = () => {
                 </p>
                 <CopyableLink value={adminLink} successMessage="Admin link copied" label="Copy admin link" className="mt-4" />
                 <Button asChild className="mt-4 w-full sm:w-auto">
-                  <RouterLink to={`/admin/${eventId}?token=${adminToken}`}>Open event dashboard <ArrowRight aria-hidden="true" /></RouterLink>
+                  <RouterLink to={adminPath(eventId, adminToken)}>Open event dashboard <ArrowRight aria-hidden="true" /></RouterLink>
                 </Button>
               </div>
             </div>

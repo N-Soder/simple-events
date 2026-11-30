@@ -16,6 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { CopyableLink } from "@/components/CopyButton";
+import { adminPath } from "@/lib/adminToken";
 import { adminLinkFor, getMyEvents, removeMyEvent, StoredEvent } from "@/lib/myEvents";
 
 function formatEventDate(date: string): string {
@@ -131,7 +132,7 @@ const MyEventsPage = () => {
                     />
                   </div>
                   <Button variant="secondary" asChild className="sm:col-span-2 sm:justify-self-start">
-                    <Link to={`/admin/${event.id}?token=${event.admin_token}`}>Open dashboard <ArrowRight /></Link>
+                    <Link to={adminPath(event.id, event.admin_token)}>Open dashboard <ArrowRight /></Link>
                   </Button>
                 </div>
               </article>

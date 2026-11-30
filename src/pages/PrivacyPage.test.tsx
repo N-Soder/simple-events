@@ -7,7 +7,7 @@ import { RETENTION_DAYS } from "@/lib/myEvents";
 describe("PrivacyPage", () => {
   beforeEach(() => {
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <PrivacyPage />
       </MemoryRouter>,
     );
@@ -27,8 +27,9 @@ describe("PrivacyPage", () => {
     ]);
   });
 
-  it("states the email promise, the retention period and the contact address", () => {
+  it("states the email promise, the IP fingerprint, the retention period and the contact address", () => {
     expect(screen.getByText(/used once to send that email and is not saved/)).toBeInTheDocument();
+    expect(screen.getByText(/scrambled fingerprint of it, made with a random key that changes every\s+day/)).toBeInTheDocument();
     expect(screen.getByText(new RegExp(`${RETENTION_DAYS} days after the event date`))).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "privacy@soderholm.app" })).toHaveAttribute("href", "mailto:privacy@soderholm.app");
   });

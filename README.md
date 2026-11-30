@@ -13,7 +13,7 @@ A lightweight web app for creating private event pages and coordinating RSVPs, n
   browser resizes it to at most 1600 px wide and re-encodes it as WebP before it is
   uploaded, so a 12 MB phone photo is stored as roughly 100 KB
 - Optional password protection, which can be added, changed or removed later
-- Control guest list visibility: full names, count only, or hidden
+- Control guest list visibility: full names, count only, or hidden (bring list names and notes follow the same setting; guests always see their own notes)
 - Optional bring list: define items with quantities so guests can claim what they'll bring
 - Admin dashboard to view all RSVPs, manage bring list items, and delete entries
 - Events are deleted 90 days after their date (see the retention worker below)
@@ -51,7 +51,7 @@ Two things are deliberately left out of the preview:
   refuses to return a protected event's name or banner without the password, and
   an unauthenticated preview should not undercut that if a link gets forwarded.
 
-Admin links (`/admin/:id`) are untouched and always preview generically.
+Admin links (`/admin/:id#token=...`) are untouched and always preview generically.
 
 ## Banner images
 
@@ -73,7 +73,29 @@ anything is uploaded (`src/lib/bannerImage.ts`):
   size limit instead, and the crop control is hidden for them.
 
 The server still validates type and size (`functions/api`), since none of the above
-can be trusted from the client. `MAX_UPLOAD_BYTES` in `src/lib/bannerImage.ts` and
+can be trusted from the client. It ignores the claimed MIME type: `POST /api/upload`
+reads the leading bytes (`server/imageType.ts`), and the type they show decides the
+stored extension and `Content-Type`, so a JPEG named `.png` is simply stored as a
+JPEG. JPEG, PNG, GIF (87a/89a), WebP (`RIFF....WEBP`) and AVIF (an `ftyp` box naming
+`avif`/`avis`) are recognised. Anything else, including SVG, a file cut short before
+its signature, and HTML renamed to `.png`, gets a 415 (an empty file a 400) and nothing
+is written to R2. Only the signature is checked, not that the rest of the file decodes.
+
+## Event dates and times
+
+`event_date` must be a real calendar date (no `2026-02-31`, no Feb 29 in a non-leap
+year) between one year ago and three years ahead, with a day of slack each side for
+timezones (UTC, `server/dates.ts`). `event_time` / `event_end_time` must be real
+clock times (`00:00` to `23:59`). The date pickers use the same window
+(`src/lib/eventDate.ts`). On `PUT /api/admin/update`, a value equal to what is
+already stored is always accepted, so an old event can still have its other details
+edited. Impossible dates matter because of SQLite's `date()` in the retention worker:
+it is NULL when the month or day is out of range (`2026-99-99`). The worker compares
+any such row left from before validation as text, so it is removed once it reads as
+more than 90 days past and never while it reads as a future date. It also rolls a day the month lacks into the next one (`2026-02-31`
+becomes `2026-03-03`), so that row would expire on a date nobody picked.
+
+`MAX_UPLOAD_BYTES` in `src/lib/bannerImage.ts` and
 `MAX_BANNER_BYTES` in `functions/api/[[route]].ts` are the same number on purpose.
 
 ## Optional email
@@ -101,8 +123,27 @@ unless the deployment is configured to send (see `GET /api/config`).
   address, 50 per event, and `EMAIL_DAILY_CAP` overall (default 80, which leaves
   headroom on Resend's free tier of 100 a day). A failed check or a full cap
   never blocks the event or RSVP: it is saved, only the email is skipped, and the
-  page shows the links to copy instead. The Turnstile script is loaded only once
+  page shows the links to copy instead. Each IP is also held to 20 emails a day
+  (see "Rate limits" under Security notes). The Turnstile script is loaded only once
   someone types an address.
+  The server also requires the check to name this
+  site's hostname and the right action (`create` or `rsvp`); Cloudflare's
+  documented always-pass test secret (`1x0000000000000000000000000000000AA`) returns
+  placeholder values, so it alone skips the hostname and action comparison, for local
+  development.
+- **Emails are hardened against phishing.** Anyone can enter anyone's
+  address, so the event name, location and guest and item names in an email are
+  attacker text. Both subjects are fixed ("Your RSVP is saved", "Your event
+  links"), the map link (`location_url`) is never in the guest email, its
+  Google Calendar link or its `.ics` (the in-app calendar exports keep it), text
+  is truncated, and a location holding `://` or `www.` is replaced with "See the
+  event page". Link-like text is broken up to discourage mail clients from making it
+  clickable: the text is normalised and stripped of invisible characters, then
+  `://`, `@` between characters, dotted IPv4 addresses and any dot that could be in a
+  domain name are bracketed (`evil[.]example`), in any script. "St.Mary's" without
+  the space is bracketed too. This is best effort: mail clients each have their own
+  link rules, phone numbers and street addresses may still be linked, and a reader
+  can always retype an address. Each email says the details were written by the host.
 
 ## Tech stack
 
@@ -146,7 +187,7 @@ npm run test:api   # API tests only
 The API tests (`test/api/`) run the real Pages Function inside workerd with a
 local D1 and R2 and the migrations applied, via
 `@cloudflare/vitest-pool-workers`. They cover access control, guest-visibility
-redaction, passwords, bring-list slot caps, the banner ownership rules, and optional email
+redaction, passwords, rate limits, bring-list slot caps, the banner ownership rules, and optional email
 (with Resend and Turnstile stubbed at `fetch`).
 
 ### Running the Pages Functions locally
@@ -226,6 +267,10 @@ npx wrangler d1 migrations apply simple-events-preview --remote --env preview
 If you fork this project, create your own pair (`npx wrangler d1 create` and
 `npx wrangler r2 bucket create`) and put their names and ID in that section.
 
+Migration `0009` adds the rate limit tables. It must be applied to both, and the
+cleanup worker redeployed (step 5) so the counters are purged. Until it is
+applied the limits are off: the limiter logs the error and lets requests through.
+
 **3. Create the R2 bucket** (optional, for banner images)
 
 ```bash
@@ -289,10 +334,20 @@ triggers on the cleanup worker. Without it, a broken cleanup fails silently.
   from a different origin, add an explicit `Access-Control-Allow-Origin` allow-list in
   `functions/api/[[route]].ts`.
 - The **Your events** list is `localStorage` only: it stores each event's admin token in
-  the creating browser. Admin tokens already travel in URLs, and Markdown descriptions are
-  rendered without raw HTML, so this does not open a new exfiltration path. It is a
+  the creating browser, where anyone using that browser can read it. Markdown descriptions
+  are rendered without raw HTML, so an event's content cannot run script to reach it. It is a
   convenience, not a backup: clearing site data removes it, and Safari evicts local storage
   after roughly seven days without a visit.
+- **Admin and manage links** carry their secret in the URL fragment
+  (`/admin/:id#token=...`, `/event/:id#manage=...`), which browsers never send to a
+  server. Reads send it in a header (`X-Admin-Token` on `GET /api/admin`,
+  `X-Manage-Code` on `GET /api/rsvp/manage`) and writes in the body.
+  `GET /api/admin` rejects a token in the query string with a 400, and API JSON is
+  `no-store`. `GET /api/rsvp/manage` still accepts `code` in the query for now, so
+  that tabs left open across the deploy don't lose their saved RSVP link.
+  Admin links made before this change (`/admin/:id?token=...`) still work: the page
+  moves the token to the fragment as soon as it loads. Opening one does send the
+  token in that first page request, so replace old bookmarks with the new link.
 - **Event passwords** are hashed with PBKDF2-SHA256 through WebCrypto
   (`server/password.ts`). The password is only ever sent to `POST /api/verify`,
   which returns an access token; every later request carries the token (in the
@@ -302,27 +357,65 @@ triggers on the cleanup worker. Without it, a broken cleanup fails silently.
   changing or removing the password invalidates every token issued before.
   Events created before this change hold bcrypt hashes; each is upgraded to
   PBKDF2 the first time a guest enters the correct password.
+  A new password needs at least 6 characters; events with a shorter one from
+  before that rule keep working.
+- **PBKDF2 stays at 30,000 iterations** because hashing has to fit the Workers free
+  plan's CPU budget (10 ms per request). That is far below current guidance for
+  account passwords. The rate limit below is what slows guessing through the API;
+  the iteration count only matters to someone who already has a copy of the
+  database, which holds the event itself unencrypted. A password reused from
+  elsewhere would be the thing at risk, so hosts should pick one just for the event.
+- **Guest access tokens do not expire**, and everyone who unlocks an event gets the
+  same one. Removing a guest's RSVP does not revoke their access. To do that, change
+  the event password and send the new one to the people who should have it.
 - **Banner URLs** are only accepted in the exact form `POST /api/upload`
   returns, or as a bundled preset, and an upload is only deleted from R2 once no
   other event references it (`server/banners.ts`). Upload URLs are public, so
   without that check one host could delete another's banner by adopting its URL.
-- **Rate limiting is not handled in code**, so set up a
-  [rate limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/)
-  after deploying. The free plan allows one rule, counted per IP, with a fixed
-  10-second period and a 10-second block. Point it at the endpoints worth
-  throttling (Security → WAF → Rate limiting rules):
+- **Rate limits** are enforced in code (`server/rateLimit.ts`), so they cover the
+  `*.pages.dev` address as well as a custom domain. All are fixed windows, counted in
+  D1. Over the limit is a `429` with `Retry-After`, except for email, where only the
+  email is skipped.
+
+  | Limit | Per | Allowed |
+  |---|---|---|
+  | Wrong passwords (`POST /api/verify`) | event and IP | 10 per 15 minutes |
+  | Events created | IP | 20 per hour |
+  | Banner uploads | IP | 20 per hour |
+  | RSVPs | IP | 60 per 10 minutes |
+  | Emails requested | IP | 20 per day (UTC) |
+
+  - IP addresses are never stored. The counter key is an HMAC of the limit and the
+    address (the /64, for IPv6) under a random salt that changes daily. The nightly
+    cleanup deletes finished counters and old salts.
+  - Guests on the same wifi share a count, which is why the RSVP limit is generous.
+    Ten wrong passwords from one venue block the rest of that venue from *unlocking*
+    the event until the window ends; guests who already have access are unaffected.
+  - A password check holds one of the ten slots while it runs and gives it back if the
+    password was right. Wrong guesses plus checks in progress therefore never exceed
+    ten, even in parallel. A check that finds no slot free tries again for a little
+    over a second before the `429`, so a group unlocking together normally gets
+    through. A very large group at the same instant, or one on a network that has
+    already used most of its wrong guesses, can still see a `429`.
+  - There is no limit per event across all IPs, because anyone could use it to lock
+    the guests out. Someone with many addresses can therefore keep guessing, so these
+    limits are no substitute for a hard-to-guess password and a private link.
+  - If the limiter itself fails, requests are let through and the error is logged.
+  - The cleanup worker is only bound to the production database. Clear
+    `rate_limits` and `rate_limit_salts` in the preview database by hand if you use
+    it for anything real.
+
+  Blocked requests still cost a Function invocation and a few D1 reads. With a custom
+  domain, a [rate limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/)
+  (Security → WAF → Rate limiting rules) can stop a flood before it gets that far.
+  The free plan allows one, counted per IP over 10 seconds:
 
   ```
   (http.request.method eq "POST" and http.request.uri.path in {"/api/verify" "/api/rsvp" "/api/upload" "/api/create"})
   ```
 
-  with a limit of around 10 requests per 10 seconds, action Block. A family
-  RSVPing never gets near that; a script guessing an event password is slowed
-  to about one guess a second per IP. That is a speed bump rather than a wall,
-  so a password is still no substitute for keeping the link private.
-  Rules apply to hostnames in your Cloudflare zone, so they protect your custom
-  domain but not the `*.pages.dev` address. If you use a custom domain, treat
-  it as the only public address.
+  with a limit of around 10 requests per 10 seconds, action Block. It does not apply
+  to the `*.pages.dev` address.
 - **Optional email** never stores an address, never emails an event password, and
   never logs addresses, tokens or Resend's response bodies. User-supplied text is
   escaped in the HTML part and collapsed to one line in the subject. See

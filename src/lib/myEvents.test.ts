@@ -87,6 +87,6 @@ describe("myEvents", () => {
   it("builds an admin link", () => {
     saveMyEvent(base, NOW);
     expect(adminLinkFor(getMyEvent("e1", NOW)!, "https://example.com"))
-      .toBe("https://example.com/admin/e1?token=tok-1");
+      .toBe("https://example.com/admin/e1#token=tok-1");
   });
 });

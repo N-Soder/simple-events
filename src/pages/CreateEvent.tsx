@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
+import { adminTokenHash } from "@/lib/adminToken";
 import { createEvent, uploadBanner } from "@/lib/api";
 import MarkdownEditor from "@/components/MarkdownEditor";
 import { detectTimeZone } from "@/lib/timezone";
@@ -26,6 +27,8 @@ import { normalizeUrl } from "@/lib/url";
 import { messageForMode, OPEN_LIST_MESSAGE, type BringListMode } from "@/lib/bringList";
 import EmailField, { type EmailFieldHandle } from "@/components/EmailField";
 import { useEmailConfig } from "@/hooks/use-email-config";
+import { isPasswordTooShort, PASSWORD_HINT, PASSWORD_TOO_SHORT } from "@/lib/password";
+import { eventDateBounds, eventDateProblem } from "@/lib/eventDate";
 import { isValidEmail, rememberEmailNotice } from "@/lib/email";
 
 const schema = z.object({
@@ -37,6 +40,9 @@ const schema = z.object({
   location: z.string().trim().max(500).optional(),
   password: z.string().max(100).optional(),
   guest_visibility: z.enum(["full", "count_only", "hidden"]),
+}).refine((d) => !eventDateProblem(d.event_date), {
+  message: "Pick a date within the next 3 years (or the last year).",
+  path: ["event_date"],
 }).refine((d) => !d.event_end_time || !!d.event_time, {
   message: "Set a start time first",
   path: ["event_end_time"],
@@ -108,8 +114,10 @@ const Index = () => {
   const onSubmit = async (data: FormData) => {
     // A switched-on password with nothing typed would otherwise create an open
     // event without saying so.
-    if (requirePassword && !data.password?.trim()) {
-      setError("password", { message: "Enter a password, or turn the password off." });
+    if (requirePassword && isPasswordTooShort(data.password ?? "")) {
+      setError("password", {
+        message: data.password?.trim() ? PASSWORD_TOO_SHORT : "Enter a password, or turn the password off.",
+      });
       setAccessOpen(true);
       window.setTimeout(() => document.getElementById("password")?.focus(), 0);
       return;
@@ -169,15 +177,13 @@ const Index = () => {
 
       // The password goes to the next page in router state rather than the
       // URL, so it doesn't end up in browser history or server logs.
-      const createdParams = new URLSearchParams({
-        id: result.id,
-        token: result.admin_token,
-      });
+      // The admin token is in the fragment, which is never sent to a server.
+      const createdParams = new URLSearchParams({ id: result.id });
       // The email address is handed over in memory instead. Router state is
       // saved in the browser's history entry, and the address is not to be
       // stored anywhere.
       rememberEmailNotice(result.id, hostEmail && result.email ? { address: hostEmail, status: result.email } : null);
-      navigate(`/created?${createdParams.toString()}`, {
+      navigate(`/created?${createdParams.toString()}${adminTokenHash(result.admin_token)}`, {
         state: password ? { password, embed: embedPassword } : null,
       });
     } catch (err: unknown) {
@@ -231,7 +237,7 @@ const Index = () => {
               <div className="grid gap-4 sm:grid-cols-[1.15fr_1fr_1fr]">
                 <div>
                   <Label htmlFor="event_date"><CalendarDays className="mr-1.5 inline h-4 w-4" />Date <span aria-hidden="true">*</span></Label>
-                  <Input id="event_date" type="date" {...register("event_date")} className="mt-1.5" aria-invalid={!!errors.event_date} aria-describedby={errors.event_date ? "date-error" : undefined} />
+                  <Input id="event_date" type="date" min={eventDateBounds().min} max={eventDateBounds().max} {...register("event_date")} className="mt-1.5" aria-invalid={!!errors.event_date} aria-describedby={errors.event_date ? "date-error" : undefined} />
                   {errors.event_date && <p id="date-error" className="field-error">{errors.event_date.message}</p>}
                 </div>
                 <div>
@@ -269,6 +275,7 @@ const Index = () => {
                   value={email}
                   onChange={(value) => { setEmail(value); setEmailError(undefined); }}
                   siteKey={turnstileSiteKey}
+                  action="create"
                   error={emailError}
                 />
               )}
@@ -351,8 +358,9 @@ const Index = () => {
                 </div>
                 {requirePassword && (
                   <div className="mt-3 space-y-3">
-                    <Input id="password" type="password" placeholder="A simple password for guests" {...register("password")} aria-invalid={!!errors.password} />
-                    {errors.password && <p className="field-error">{errors.password.message}</p>}
+                    <Input id="password" type="password" placeholder="A simple password for guests" {...register("password")} aria-invalid={!!errors.password} aria-describedby={errors.password ? "password-hint password-error" : "password-hint"} />
+                    <p id="password-hint" className="text-xs text-muted-foreground">{PASSWORD_HINT}</p>
+                    {errors.password && <p id="password-error" className="field-error">{errors.password.message}</p>}
                     <div className="flex items-center justify-between gap-4 rounded-md border border-border px-4 py-3">
                       <div>
                         <Label htmlFor="embed-password" className="cursor-pointer">Put it in the guest link</Label>

@@ -40,6 +40,12 @@ const PrivacyPage = () => (
           <li>the private key behind their own edit link</li>
         </List>
         <p>We don’t store email addresses, payment details, or your IP address with an event or a reply.</p>
+        <p>
+          To stop password guessing and spam, we count some requests (creating an event, uploading an image, replying,
+          asking for an email, and trying an event password) by the internet connection they come from. Instead of your
+          IP address, the count is kept under a scrambled fingerprint of it, made with a random key that changes every
+          day. The fingerprint and the key are normally deleted within 48 hours.
+        </p>
       </Section>
 
       <Section title="Email addresses">
@@ -66,7 +72,7 @@ const PrivacyPage = () => (
       <Section title="Who can see what">
         <List>
           <li>The host sees every reply: names, head counts and what people are bringing.</li>
-          <li>Guests see what the host allows: the full guest list, only the totals, or nothing. Names on the bring list follow the same setting; what has been taken, and any note left with it, is always shown.</li>
+          <li>Guests see what the host allows: the full guest list, only the totals, or nothing. Names and notes on the bring list follow the same setting; what has been taken is always shown. People always see their own notes when they edit their reply.</li>
           <li>Apart from our email provider (see above), nobody sees an email address you enter. Hosts are never shown their guests’ addresses.</li>
         </List>
         <p>Anyone who has a link can open it (a guest link still needs the event password, if the host set one), so treat links like a key and only share them with the right people.</p>
@@ -91,7 +97,7 @@ const PrivacyPage = () => (
           <li>Straight away, if the host deletes the event from its dashboard.</li>
           <li>A guest can cancel their reply from their edit link. The reply is kept, marked as cancelled, until the event is deleted, and their bring-list items are released. A host can remove any reply.</li>
         </List>
-        <p>Cloudflare’s database recovery backups may still hold deleted data for up to 30 days before it’s gone for good.</p>
+        <p>Cloudflare’s database recovery backups may still hold deleted data, including those fingerprints and keys, for up to 30 days before it’s gone for good.</p>
       </Section>
 
       <Section title="Removal requests and questions">
@@ -103,7 +109,7 @@ const PrivacyPage = () => (
       </Section>
 
       <p className="mt-12 text-sm text-muted-foreground">
-        Last updated 10 October 2026. This is a plain-language notice, not legal advice.
+        Last updated 30 November 2026. This is a plain-language notice, not legal advice.
       </p>
     </article>
   </main>

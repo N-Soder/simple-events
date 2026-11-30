@@ -61,20 +61,24 @@ describe("sendEmail", () => {
   });
 });
 
+const HERE = { hostname: "events.test", action: "rsvp" };
+const ok = (extra: Record<string, unknown> = {}) =>
+  Response.json({ success: true, hostname: "events.test", action: "rsvp", ...extra });
+
 describe("verifyTurnstile", () => {
   it("fails closed without a secret or a token, and makes no request", async () => {
     const spy = mockFetch();
-    expect(await verifyTurnstile(undefined, "tok", null)).toBe(false);
-    expect(await verifyTurnstile("secret", undefined, null)).toBe(false);
-    expect(await verifyTurnstile("secret", "", null)).toBe(false);
-    expect(await verifyTurnstile("secret", 42, null)).toBe(false);
-    expect(await verifyTurnstile("secret", "x".repeat(2049), null)).toBe(false);
+    expect(await verifyTurnstile(undefined, "tok", null, HERE)).toBe(false);
+    expect(await verifyTurnstile("secret", undefined, null, HERE)).toBe(false);
+    expect(await verifyTurnstile("secret", "", null, HERE)).toBe(false);
+    expect(await verifyTurnstile("secret", 42, null, HERE)).toBe(false);
+    expect(await verifyTurnstile("secret", "x".repeat(2049), null, HERE)).toBe(false);
     expect(spy).not.toHaveBeenCalled();
   });
 
   it("sends the secret, token and IP, and trusts only success: true", async () => {
-    const spy = mockFetch(Response.json({ success: true }));
-    expect(await verifyTurnstile("secret", "tok", "203.0.113.9")).toBe(true);
+    const spy = mockFetch(ok());
+    expect(await verifyTurnstile("secret", "tok", "203.0.113.9", HERE)).toBe(true);
     const [target, init] = spy.mock.calls[0];
     expect(target).toBe("https://challenges.cloudflare.com/turnstile/v0/siteverify");
     const form = init!.body as FormData;
@@ -87,10 +91,31 @@ describe("verifyTurnstile", () => {
 
   it("fails on a negative answer, an error status, or a network error", async () => {
     mockFetch(Response.json({ success: false }));
-    expect(await verifyTurnstile("secret", "tok", null)).toBe(false);
+    expect(await verifyTurnstile("secret", "tok", null, HERE)).toBe(false);
     mockFetch(new Response("nope", { status: 500 }));
-    expect(await verifyTurnstile("secret", "tok", null)).toBe(false);
+    expect(await verifyTurnstile("secret", "tok", null, HERE)).toBe(false);
     mockFetch(new Error("offline"));
-    expect(await verifyTurnstile("secret", "tok", null)).toBe(false);
+    expect(await verifyTurnstile("secret", "tok", null, HERE)).toBe(false);
+  });
+
+  it("fails when the hostname or action is wrong or missing", async () => {
+    mockFetch(ok({ hostname: "evil.example" }));
+    expect(await verifyTurnstile("secret", "tok", null, HERE)).toBe(false);
+    mockFetch(ok({ action: "create" }));
+    expect(await verifyTurnstile("secret", "tok", null, HERE)).toBe(false);
+    mockFetch(Response.json({ success: true }));
+    expect(await verifyTurnstile("secret", "tok", null, HERE)).toBe(false);
+  });
+
+  it("skips only the hostname and action checks for Cloudflare's always-pass test secret", async () => {
+    const placeholder = { success: true, hostname: "example.com", action: "test" };
+    mockFetch(Response.json(placeholder));
+    expect(await verifyTurnstile("1x0000000000000000000000000000000AA", "tok", null, HERE)).toBe(true);
+    mockFetch(Response.json({ success: false }));
+    expect(await verifyTurnstile("1x0000000000000000000000000000000AA", "tok", null, HERE)).toBe(false);
+    mockFetch(Response.json(placeholder));
+    expect(await verifyTurnstile("not-a-test-secret", "tok", null, HERE)).toBe(false);
+    mockFetch(Response.json(placeholder));
+    expect(await verifyTurnstile("1x0000000000000000000000000000000AB", "tok", null, HERE)).toBe(false);
   });
 });

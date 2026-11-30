@@ -18,6 +18,7 @@ interface EmailFieldProps {
   value: string;
   onChange: (value: string) => void;
   siteKey: string;
+  action: "create" | "rsvp";
   error?: string;
 }
 
@@ -35,7 +36,7 @@ interface Waiter {
  * been typed, so people who skip the field never touch a third-party script.
  */
 const EmailField = forwardRef<EmailFieldHandle, EmailFieldProps>(
-  ({ id, label, hint, value, onChange, siteKey, error }, ref) => {
+  ({ id, label, hint, value, onChange, siteKey, action, error }, ref) => {
     const container = useRef<HTMLDivElement>(null);
     const widget = useRef<{ api: TurnstileApi; id: string } | null>(null);
     const token = useRef<string | null>(null);
@@ -58,6 +59,7 @@ const EmailField = forwardRef<EmailFieldHandle, EmailFieldProps>(
           if (!live || !container.current) return;
           const widgetId = api.render(container.current, {
             sitekey: siteKey,
+            action,
             appearance: "interaction-only",
             callback: (issued) => {
               if (!live) return;
@@ -91,7 +93,7 @@ const EmailField = forwardRef<EmailFieldHandle, EmailFieldProps>(
           widget.current = null;
         }
       };
-    }, [active, siteKey]);
+    }, [active, siteKey, action]);
 
     useImperativeHandle(ref, () => ({
       getToken() {

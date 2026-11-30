@@ -19,7 +19,7 @@ vi.mock("@/lib/api", async () => ({
   ...api,
 }));
 
-const turnstile = vi.hoisted(() => ({ loadTurnstile: vi.fn() }));
+const turnstile = vi.hoisted(() => ({ loadTurnstile: vi.fn(), actions: [] as string[] }));
 vi.mock("@/lib/turnstile", () => turnstile);
 
 const eventData = {
@@ -70,8 +70,10 @@ describe("EventPage", () => {
     // Like Turnstile, a reset issues a fresh token through the same callback.
     let issued = 0;
     let callback: (token: string) => void = () => {};
+    turnstile.actions.length = 0;
     turnstile.loadTurnstile.mockReset().mockResolvedValue({
-      render: (_el: HTMLElement, options: { callback(token: string): void }) => {
+      render: (_el: HTMLElement, options: { action: string; callback(token: string): void }) => {
+        turnstile.actions.push(options.action);
         callback = options.callback;
         callback(`tok-${++issued}`);
         return "widget-1";
@@ -100,6 +102,28 @@ describe("EventPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open event" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Park picnic" })).toBeInTheDocument();
     expect(localStorage.getItem("event_access_picnic")).toBe("tok");
+  });
+
+  it("says how long to wait, not that the password is wrong, after too many guesses", async () => {
+    const message = "Too many wrong passwords from your network. Try again in 12 minutes.";
+    api.getEvent.mockRejectedValue(new ApiError("Invalid password", 403));
+    api.verifyPassword.mockRejectedValue(new ApiError(message, 429));
+    renderEvent();
+
+    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "hunter2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Open event" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(/didn't work/)).not.toBeInTheDocument();
+  });
+
+  it("shows the wait message when a password in the link is over the limit", async () => {
+    const message = "Too many wrong passwords from your network. Try again in 12 minutes.";
+    window.location.hash = "hunter2";
+    api.verifyPassword.mockRejectedValue(new ApiError(message, 429));
+    renderEvent();
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByLabelText("Password")).toBeInTheDocument();
   });
 
   it("shows a retry when the event can't be loaded, and recovers", async () => {
@@ -165,6 +189,7 @@ describe("EventPage", () => {
     expect(api.submitRsvp.mock.calls[0][0]).toMatchObject({
       guest_name: "Ada", email: "ada@example.com", turnstile_token: "tok-1", hour12: expect.any(Boolean),
     });
+    expect(turnstile.actions).toEqual(["rsvp"]);
   });
 
   it("tells the guest when the confirmation could not be sent", async () => {

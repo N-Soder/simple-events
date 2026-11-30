@@ -3,9 +3,12 @@ import {
   isAllowedBannerUrl,
   uploadUrlFor,
 } from "../../server/banners";
+import { checkEventDate, checkEventTime } from "../../server/dates";
+import { detectImageType, SNIFF_BYTES, type ImageType } from "../../server/imageType";
 import { deliverEmail, emailEnabled, type EmailEnv } from "../../server/email/deliver";
 import { normalizeEmail } from "../../server/email/limits";
 import { accessTokenFor, checkPassword, hashPassword, isValidAccessToken } from "../../server/password";
+import { LIMITS, takeSlot, VERIFY_RETRY_MS, type Slot } from "../../server/rateLimit";
 import { renderHostLinksEmail, renderRsvpEmail, rsvpCalendarAttachment, type EmailEvent } from "../../server/email/templates";
 import { verifyTurnstile } from "../../server/turnstile";
 
@@ -24,11 +27,12 @@ const securityHeaders = {
 };
 
 const VISIBILITIES = ["full", "count_only", "hidden"] as const;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME_RE = /^\d{2}:\d{2}$/;
 
 const MAX_URL_LENGTH = 2000;
 const MAX_PASSWORD_LENGTH = 100;
+// For new passwords only: POST /api/verify still accepts older, shorter ones.
+// Keep in step with MIN_PASSWORD_LENGTH in src/lib/password.ts.
+const MIN_PASSWORD_LENGTH = 6;
 // Upper bounds on list inputs. Far above anything the UI sends, low enough that
 // one request cannot turn into thousands of statements.
 const MAX_BRING_ITEMS = 100;
@@ -40,6 +44,10 @@ const MAX_NOTE_LENGTH = 150;
 // and as `access_token` in the body on writes. The password itself only ever
 // travels to /verify, and never in a URL.
 const ACCESS_HEADER = "X-Event-Access";
+// Likewise for the secrets in admin links and guests' edit links: in a header on
+// reads, in the body on writes, never in a URL, where they would reach logs.
+const ADMIN_HEADER = "X-Admin-Token";
+const MANAGE_HEADER = "X-Manage-Code";
 
 // The location link is rendered as an anchor on the guest page, so only plain
 // web schemes are stored. This keeps "javascript:" and "data:" payloads out of
@@ -66,9 +74,9 @@ function isValidTimeZone(tz: unknown): tz is string {
   }
 }
 
-// Allowed banner image types → canonical file extension. SVG is intentionally
+// Banner image types (as detected from the bytes) → file extension. SVG is intentionally
 // excluded because it can carry script and would be served from our origin.
-const ALLOWED_IMAGE_TYPES: Record<string, string> = {
+const ALLOWED_IMAGE_TYPES: Record<ImageType, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/gif": "gif",
@@ -93,12 +101,21 @@ class HttpError extends Error {
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...securityHeaders, "Content-Type": "application/json" },
+    // Responses can hold admin tokens and manage codes, so none are cached
+    // unless a route says otherwise.
+    headers: { ...securityHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }
 
 function err(msg: string, status = 400) {
   return json({ error: msg }, status);
+}
+
+/** The response for a request over one of the limits in server/rateLimit.ts. */
+function tooMany(slot: Slot) {
+  const response = err(slot.message, 429);
+  response.headers.set("Retry-After", String(slot.retryAfter));
+  return response;
 }
 
 // ---- Input parsing. Each helper returns undefined for an absent field and
@@ -158,6 +175,13 @@ function optPassword(value: unknown): string | undefined {
   return s ? s : undefined;
 }
 
+/** A password being set, as opposed to one being checked. */
+function optNewPassword(value: unknown): string | undefined {
+  const s = optPassword(value);
+  if (s && s.trim().length < MIN_PASSWORD_LENGTH) throw new HttpError(`password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+  return s;
+}
+
 // ---- Access checks.
 
 interface GuestEvent {
@@ -200,6 +224,8 @@ interface EmailRequest {
   address: string;
   /** Whether the bot check passed. Nothing is sent without it. */
   verified: boolean;
+  /** Whether this network has asked for too many emails today. */
+  limited: boolean;
 }
 
 /**
@@ -208,14 +234,19 @@ interface EmailRequest {
  * the caller writes anything. A failed bot check is not: the email is the
  * optional part, so it costs them the email and never the event or RSVP.
  */
-async function readEmailRequest(env: Env, request: Request, body: Record<string, unknown>): Promise<EmailRequest | undefined> {
+async function readEmailRequest(env: Env, request: Request, body: Record<string, unknown>, action: "create" | "rsvp"): Promise<EmailRequest | undefined> {
   const raw = optString(body.email, "email", 320)?.trim();
   if (!raw) return undefined;
   if (!emailEnabled(env)) throw new HttpError("Email is not available");
   const address = normalizeEmail(raw);
   if (!address) throw new HttpError("Enter a valid email address");
-  const verified = await verifyTurnstile(env.TURNSTILE_SECRET_KEY, body.turnstile_token, request.headers.get("CF-Connecting-IP"));
-  return { address, verified };
+  const verified = await verifyTurnstile(
+    env.TURNSTILE_SECRET_KEY, body.turnstile_token, request.headers.get("CF-Connecting-IP"),
+    { hostname: new URL(request.url).hostname, action },
+  );
+  // After the bot check, so failed checks can't use up a shared network's emails.
+  const limited = verified && !(await takeSlot(env.DB, request, LIMITS.email)).allowed;
+  return { address, verified, limited };
 }
 
 // ---- Bring list.
@@ -391,6 +422,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
     // POST /api/upload - Upload banner to R2
     if (request.method === "POST" && path === "upload") {
+      const slot = await takeSlot(db, request, LIMITS.upload);
+      if (!slot.allowed) return tooMany(slot);
+
       let formData: FormData;
       try {
         formData = await request.formData();
@@ -401,27 +435,35 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const file: unknown = formData.get("file");
       if (!(file instanceof File)) return err("file is required");
 
-      const ext = ALLOWED_IMAGE_TYPES[file.type];
-      if (!ext) return err("Unsupported image type. Use JPEG, PNG, GIF, WebP, or AVIF.", 415);
       if (file.size > MAX_BANNER_BYTES) return err("Image must be 5 MB or smaller", 413);
+      if (file.size === 0) return err("The image file is empty");
+      // The bytes decide how the file is stored and served. The claimed type is
+      // ignored: it comes from the file's name on the host's device, so it can be
+      // wrong in a way they cannot fix.
+      const detected = detectImageType(new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer()));
+      if (!detected) return err("That file is not a valid JPEG, PNG, GIF, WebP or AVIF image.", 415);
 
-      const key = `${crypto.randomUUID()}.${ext}`;
+      const key = `${crypto.randomUUID()}.${ALLOWED_IMAGE_TYPES[detected]}`;
       await env.R2.put(key, file.stream(), {
-        httpMetadata: { contentType: file.type },
+        httpMetadata: { contentType: detected },
       });
       return json({ url: uploadUrlFor(key, env.R2_PUBLIC_URL) });
     }
 
     // POST /api/create - Create a new event
     if (request.method === "POST" && path === "create") {
+      const slot = await takeSlot(db, request, LIMITS.create);
+      if (!slot.allowed) return tooMany(slot);
+
       const body = await readJson(request);
       const name = reqString(body.name, "name", 200);
       const event_date = reqString(body.event_date, "event_date", 10);
-      if (!DATE_RE.test(event_date)) return err("event_date must be in YYYY-MM-DD format");
+      const dateError = checkEventDate(event_date);
+      if (dateError) return err(dateError);
       const event_time = optString(body.event_time, "event_time", 5) || undefined;
       const event_end_time = optString(body.event_end_time, "event_end_time", 5) || undefined;
-      if (event_time && !TIME_RE.test(event_time)) return err("event_time must be in HH:MM format");
-      if (event_end_time && !TIME_RE.test(event_end_time)) return err("event_end_time must be in HH:MM format");
+      const timeError = (event_time && checkEventTime("event_time", event_time)) || (event_end_time && checkEventTime("event_end_time", event_end_time));
+      if (timeError) return err(timeError);
       if (event_end_time && !event_time) return err("event_end_time requires event_time");
       if (body.timezone !== undefined && body.timezone !== null && !isValidTimeZone(body.timezone)) return err("invalid timezone");
       const description = optString(body.description, "description", 5000);
@@ -433,9 +475,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const bring_list_message = optString(body.bring_list_message, "bring_list_message", 5000);
       const guest_visibility = body.guest_visibility ?? "full";
       if (!VISIBILITIES.includes(guest_visibility as typeof VISIBILITIES[number])) return err("invalid guest_visibility");
-      const password = optPassword(body.password);
+      const password = optNewPassword(body.password);
       const bringItems = optList(body.bring_items, "bring_items", MAX_BRING_ITEMS);
-      const email = await readEmailRequest(env, request, body);
+      const email = await readEmailRequest(env, request, body, "create");
 
       const id = crypto.randomUUID();
       const admin_token = crypto.randomUUID();
@@ -468,7 +510,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
       if (!email) return json({ id, admin_token });
       // The event exists now, so email is best effort from here on.
-      const status = email.verified
+      const status = email.limited ? "limited" : email.verified
         ? await deliverEmail(env, db, id, email.address, () => ({
             email: renderHostLinksEmail({
               origin: url.origin, event: { id, name, event_date }, adminToken: admin_token, hasPassword: password_hash !== null,
@@ -490,8 +532,15 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const password = optPassword(body.password);
       if (!password) return json({ valid: false });
 
+      // Every check holds a slot while it runs, and only a right password gives it
+      // back, so wrong guesses plus checks in progress never exceed the limit and
+      // parallel guesses can't get past it. A crowd unlocking at once on one
+      // network can fill the slots for a moment, so wait briefly for one.
+      const slot = await takeSlot(db, request, LIMITS.verify, eventId, VERIFY_RETRY_MS);
+      if (!slot.allowed) return tooMany(slot);
       const { valid, rehash } = await checkPassword(password, row.password_hash);
       if (!valid) return json({ valid: false });
+      await slot.refund();
 
       let hash = row.password_hash;
       if (rehash) {
@@ -531,18 +580,19 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
       const bringItems = await getBringItems(db, event_id);
 
-      // Enforce guest_visibility server-side: names only leave the server in "full" mode
-      // (on the guest list and on the bring list alike), aggregate counts only in
-      // "full"/"count_only", nothing in "hidden".
+      // Enforce guest_visibility server-side: names and commitment notes only leave
+      // the server in "full" mode (on the guest list and on the bring list alike),
+      // aggregate counts only in "full"/"count_only", nothing in "hidden".
       const payload: Record<string, unknown> = {
         event: normalizeEvent(event),
         // Who is bringing what is the guest list by another route, so names
-        // follow the same rule. What is taken, and any note, still shows.
+        // follow the same rule. Notes are free text and often carry a name or
+        // contact detail ("ask Sam"), so they go too. What is taken still shows.
         bring_items: visibility === "full"
           ? bringItems
           : bringItems.map((item) => ({
               ...item,
-              commitments: item.commitments.map((c) => ({ ...c, guest_name: null })),
+              commitments: item.commitments.map((c) => ({ ...c, guest_name: null, note: null })),
             })),
       };
       if (visibility !== "hidden") {
@@ -559,11 +609,12 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       return json(payload);
     }
 
-    // GET /api/admin?id=...&token=... - Admin view
+    // GET /api/admin?id=... - Admin view. Token in the X-Admin-Token header.
     if (request.method === "GET" && path === "admin") {
       const event_id = url.searchParams.get("id");
-      const token = url.searchParams.get("token");
-      if (!event_id || !token) return err("id and token are required");
+      if (url.searchParams.has("token")) return err(`The admin token is not accepted in the URL. Send it in the ${ADMIN_HEADER} header.`);
+      const token = request.headers.get(ADMIN_HEADER);
+      if (!event_id || !token) return err(`id and the ${ADMIN_HEADER} header are required`);
 
       const row = await db.prepare(
         "SELECT id, name, description, event_date, event_time, event_end_time, timezone, location, location_url, banner_url, guest_visibility, bring_list_enabled, bring_list_message, bring_list_mode, admin_token, created_at, password_hash FROM events WHERE id = ? AND admin_token = ?"
@@ -588,6 +639,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     if (request.method === "POST" && path === "rsvp") {
       const body = await readJson(request);
       if (body.honeypot) return json({ success: true });
+      const slot = await takeSlot(db, request, LIMITS.rsvp);
+      if (!slot.allowed) return tooMany(slot);
       const guestName = reqString(body.guest_name, "guest_name", 100);
       const event = await requireGuestAccess(db, body.event_id, body.access_token);
 
@@ -596,7 +649,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const listOpen = event.bring_list_enabled === 1;
       const claims = listOpen ? await checkClaims(db, event, parseClaims(body.claim_items, event.bring_list_mode)) : [];
       const customItems = listOpen ? parseCustomItems(body.custom_items, event.bring_list_mode) : [];
-      const email = await readEmailRequest(env, request, body);
+      const email = await readEmailRequest(env, request, body, "rsvp");
       // Read what the email needs before writing anything. Once the RSVP is
       // saved, an email-only failure must not turn into an error response: the
       // guest would never see their edit link, and a retry would reply twice.
@@ -618,7 +671,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const reserved = readReserved(results);
       if (!email) return json({ ...normalizeRsvp(row), reserved });
 
-      const status = emailEvent
+      const status = email.limited ? "limited" : emailEvent
         ? await deliverEmail(env, db, event.id, email.address, () => ({
             email: renderRsvpEmail({
               origin: url.origin,
@@ -637,8 +690,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     // PUT /api/admin/update - Update event (admin)
     if (request.method === "PUT" && path === "admin/update") {
       const body = await readJson(request);
-      const event = await requireAdmin<{ id: string; event_time: string | null; banner_url: string | null }>(
-        db, body, "id, event_time, banner_url",
+      const event = await requireAdmin<{ id: string; event_date: string; event_time: string | null; event_end_time: string | null; banner_url: string | null }>(
+        db, body, "id, event_date, event_time, event_end_time, banner_url",
       );
 
       // Each supplied field is validated and mapped to the value to store.
@@ -647,13 +700,16 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       if (body.name !== undefined) updates.set("name", reqString(body.name, "name", 200));
       if (body.description !== undefined) updates.set("description", optString(body.description, "description", 5000) ?? null);
       if (body.event_date !== undefined) {
-        if (typeof body.event_date !== "string" || !DATE_RE.test(body.event_date)) return err("event_date must be in YYYY-MM-DD format");
+        if (typeof body.event_date !== "string") return err("event_date must be in YYYY-MM-DD format");
+        const dateError = checkEventDate(body.event_date, event.event_date);
+        if (dateError) return err(dateError);
         updates.set("event_date", body.event_date);
       }
       for (const field of ["event_time", "event_end_time"] as const) {
         if (body[field] === undefined) continue;
         const value = optString(body[field], field, 5) || null;
-        if (value && !TIME_RE.test(value)) return err(`${field} must be in HH:MM format`);
+        const timeError = value && checkEventTime(field, value, event[field]);
+        if (timeError) return err(timeError);
         updates.set(field, value);
       }
       if (body.timezone !== undefined) {
@@ -682,7 +738,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       // A string sets or changes the password; null removes it. Either way the
       // hash changes, which invalidates every guest access token issued so far.
       if (body.password !== undefined) {
-        const password = optPassword(body.password);
+        const password = optNewPassword(body.password);
         updates.set("password_hash", password ? await hashPassword(password) : null);
       }
 
@@ -772,12 +828,15 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       return json({ success: true });
     }
 
-    // GET /api/rsvp/manage?event_id=...&rsvp_id=...&code=...
+    // GET /api/rsvp/manage?event_id=...&rsvp_id=... Code in the X-Manage-Code header.
     if (request.method === "GET" && path === "rsvp/manage") {
       const event_id = url.searchParams.get("event_id");
       const rsvp_id = url.searchParams.get("rsvp_id");
-      const code = url.searchParams.get("code");
-      if (!event_id || !rsvp_id || !code) return err("event_id, rsvp_id, and code are required");
+      // Pages loaded before the header existed still send the code in the query,
+      // and treat a 400 as a dead link by deleting the guest's saved copy of it.
+      // Drop the fallback once no such page can still be open.
+      const code = request.headers.get(MANAGE_HEADER) ?? url.searchParams.get("code");
+      if (!event_id || !rsvp_id || !code) return err(`event_id, rsvp_id and the ${MANAGE_HEADER} header are required`);
 
       const rsvp = await db.prepare(
         "SELECT id, guest_name, adults, kids, cancelled, manage_code, created_at FROM rsvps WHERE id = ? AND event_id = ? AND manage_code = ?"
