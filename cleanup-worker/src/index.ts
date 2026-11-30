@@ -22,10 +22,35 @@ export default {
 };
 
 async function runCleanup(env: Env): Promise<void> {
-  await deleteExpiredEvents(env);
-  await sweepOrphanedBanners(env);
+  // Each step runs whatever happened to the others: a failure deleting events or
+  // listing R2 must not hold up the purges the privacy notice promises.
+  const steps: Array<[name: string, run: () => Promise<void>]> = [
+    ["delete expired events", () => deleteExpiredEvents(env)],
+    ["sweep orphaned banners", () => sweepOrphanedBanners(env)],
+    ["purge email send records", () => purgeEmailSends(env)],
+    ["purge rate limit counters", () => purgeCounters(env)],
+  ];
+  const failed: string[] = [];
+  const errors: unknown[] = [];
+  for (const [name, run] of steps) {
+    try {
+      await run();
+    } catch (error) {
+      console.error(`Cleanup step failed (${name}):`, error);
+      failed.push(name);
+      errors.push(error);
+    }
+  }
+  // Rethrown so the cron run is recorded as failed.
+  if (errors.length > 0) throw new AggregateError(errors, `Cleanup failed: ${failed.join(", ")}`);
+}
+
+async function purgeEmailSends(env: Env): Promise<void> {
   const purged = await purgeOldSends(env.DB);
   if (purged > 0) console.log(`Cleanup complete: purged ${purged} email send record(s).`);
+}
+
+async function purgeCounters(env: Env): Promise<void> {
   const counters = await purgeRateLimits(env.DB);
   if (counters > 0) console.log(`Cleanup complete: purged ${counters} rate limit counter(s).`);
 }

@@ -43,7 +43,7 @@ export const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
 /** Mirrors `MAX_BANNER_BYTES` in `functions/api`. Keep the two in step. */
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
-/** Mirrors `ALLOWED_IMAGE_TYPES` in `functions/api`, for the pass-through path. */
+/** The types `functions/api` stores (it goes by the bytes), for the pass-through path. */
 const UPLOADABLE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"];
 
 export interface Size {

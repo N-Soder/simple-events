@@ -4,11 +4,11 @@ import {
   uploadUrlFor,
 } from "../../server/banners";
 import { checkEventDate, checkEventTime } from "../../server/dates";
-import { detectImageType, SNIFF_BYTES } from "../../server/imageType";
+import { detectImageType, SNIFF_BYTES, type ImageType } from "../../server/imageType";
 import { deliverEmail, emailEnabled, type EmailEnv } from "../../server/email/deliver";
 import { normalizeEmail } from "../../server/email/limits";
 import { accessTokenFor, checkPassword, hashPassword, isValidAccessToken } from "../../server/password";
-import { LIMITS, takeSlot, type Slot } from "../../server/rateLimit";
+import { LIMITS, takeSlot, VERIFY_RETRY_MS, type Slot } from "../../server/rateLimit";
 import { renderHostLinksEmail, renderRsvpEmail, rsvpCalendarAttachment, type EmailEvent } from "../../server/email/templates";
 import { verifyTurnstile } from "../../server/turnstile";
 
@@ -74,9 +74,9 @@ function isValidTimeZone(tz: unknown): tz is string {
   }
 }
 
-// Allowed banner image types → canonical file extension. SVG is intentionally
+// Banner image types (as detected from the bytes) → file extension. SVG is intentionally
 // excluded because it can carry script and would be served from our origin.
-const ALLOWED_IMAGE_TYPES: Record<string, string> = {
+const ALLOWED_IMAGE_TYPES: Record<ImageType, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/gif": "gif",
@@ -435,23 +435,17 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const file: unknown = formData.get("file");
       if (!(file instanceof File)) return err("file is required");
 
-      const ext = ALLOWED_IMAGE_TYPES[file.type];
-      if (!ext) return err("Unsupported image type. Use JPEG, PNG, GIF, WebP, or AVIF.", 415);
       if (file.size > MAX_BANNER_BYTES) return err("Image must be 5 MB or smaller", 413);
       if (file.size === 0) return err("The image file is empty");
-      // Trust the bytes, not the claimed type: nothing is stored unless they agree.
+      // The bytes decide how the file is stored and served. The claimed type is
+      // ignored: it comes from the file's name on the host's device, so it can be
+      // wrong in a way they cannot fix.
       const detected = detectImageType(new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer()));
-      if (detected !== file.type) {
-        return err(
-          detected ? `That file is really ${detected}, not ${file.type}. Please choose the image again.`
-            : "That file is not a valid JPEG, PNG, GIF, WebP or AVIF image.",
-          415,
-        );
-      }
+      if (!detected) return err("That file is not a valid JPEG, PNG, GIF, WebP or AVIF image.", 415);
 
-      const key = `${crypto.randomUUID()}.${ext}`;
+      const key = `${crypto.randomUUID()}.${ALLOWED_IMAGE_TYPES[detected]}`;
       await env.R2.put(key, file.stream(), {
-        httpMetadata: { contentType: file.type },
+        httpMetadata: { contentType: detected },
       });
       return json({ url: uploadUrlFor(key, env.R2_PUBLIC_URL) });
     }
@@ -538,9 +532,11 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const password = optPassword(body.password);
       if (!password) return json({ valid: false });
 
-      // Only wrong guesses count, but the slot is taken before the password is
-      // checked, so a burst of parallel guesses can't all get in under the limit.
-      const slot = await takeSlot(db, request, LIMITS.verify, eventId);
+      // Every check holds a slot while it runs, and only a right password gives it
+      // back, so wrong guesses plus checks in progress never exceed the limit and
+      // parallel guesses can't get past it. A crowd unlocking at once on one
+      // network can fill the slots for a moment, so wait briefly for one.
+      const slot = await takeSlot(db, request, LIMITS.verify, eventId, VERIFY_RETRY_MS);
       if (!slot.allowed) return tooMany(slot);
       const { valid, rehash } = await checkPassword(password, row.password_hash);
       if (!valid) return json({ valid: false });

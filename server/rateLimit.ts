@@ -25,6 +25,12 @@ export const LIMITS = {
   email: { bucket: "email", max: 20, windowSeconds: 24 * 60 * 60, what: "emails requested from your network" },
 } satisfies Record<string, Limit>;
 
+/**
+ * How long a password check waits for a slot before giving up, between seven
+ * tries in all: 1.1 s, plus up to 30% jitter. See POST /api/verify.
+ */
+export const VERIFY_RETRY_MS = [75, 100, 150, 200, 275, 300];
+
 export interface Slot {
   allowed: boolean;
   /** Seconds until the window ends. */
@@ -119,9 +125,10 @@ function logFailure(limit: Limit, e: unknown) {
  * Count one request against a limit. The check and the increment are a single
  * statement, so parallel requests cannot share the last slot, and a request over
  * the limit changes no row (D1 has a daily write budget). `scope` narrows the
- * count, e.g. to one event. Never throws.
+ * count, e.g. to one event. `retryDelays` are waits before trying again when the
+ * limit is full, for callers whose slots may be refunded shortly. Never throws.
  */
-export async function takeSlot(db: D1Database, request: Request, limit: Limit, scope = ""): Promise<Slot> {
+export async function takeSlot(db: D1Database, request: Request, limit: Limit, scope = "", retryDelays: number[] = []): Promise<Slot> {
   const now = Date.now();
   const windowMs = limit.windowSeconds * 1000;
   const windowStart = Math.floor(now / windowMs) * windowMs;
@@ -138,11 +145,17 @@ export async function takeSlot(db: D1Database, request: Request, limit: Limit, s
     const network = clientNetwork(request.headers.get("CF-Connecting-IP"));
     const salt = await saltFor(db, utcDay(windowStart));
     const key = await counterKey(salt, [limit.bucket, scope, windowStart, network]);
-    const result = await db.prepare(
+    const take = () => db.prepare(
       `INSERT INTO rate_limits (key, count, expires_at) VALUES (?1, 1, ?2)
        ON CONFLICT (key) DO UPDATE SET count = count + 1 WHERE count < ?3`
     ).bind(key, expiresAt, limit.max).run();
-    if (result.meta.changes === 0) return { ...slot, allowed: false };
+    let taken = (await take()).meta.changes > 0;
+    for (const delay of taken ? [] : retryDelays) {
+      await new Promise((resolve) => setTimeout(resolve, delay * (1 + Math.random() * 0.3)));
+      taken = (await take()).meta.changes > 0;
+      if (taken) break;
+    }
+    if (!taken) return { ...slot, allowed: false };
 
     slot.refund = async () => {
       try {

@@ -130,6 +130,78 @@ describe("phishing resistance", () => {
     expect(email.text).toContain("Mr. Whippy van");
   });
 
+  // What a guest name, or a location, becomes in the plain text part.
+  const asGuest = (guest_name: string) =>
+    renderRsvpEmail({ origin, event, rsvp: { ...rsvp, guest_name }, bringing: [], hour12: true })
+      .text.match(/^Thanks, (.*)\. Your host has your reply\.$/m)![1];
+  const asLocation = (location: string) =>
+    renderRsvpEmail({ origin, event: { ...event, location }, rsvp, bringing: [], hour12: true }).text.match(/^Where: (.*)$/m)![1];
+
+  it.each([
+    ["💩.la", "💩[.]la"],
+    ["i❤️.ws", "i❤️[.]ws"],
+    ["i❤.ws", "i❤[.]ws"],
+    ["evil.कॉम", "evil[.]कॉम"],
+    ["evil.भारत", "evil[.]भारत"],
+    ["हिन्दी.com", "हिन्दी[.]com"],
+    ["https://💩.la/login", "https[://]💩[.]la/login"],
+    ["café.com", "café[.]com"],
+    ["evil.cóm", "evil[.]cóm"],
+    ["evil​.com", "evil[.]com"],
+    ["evil­.com", "evil[.]com"],
+    ["evil.‍com", "evil[.]com"],
+    ["evil.c‍om", "evil[.]com"],
+    ["evil.️com", "evil[.]com"],
+    ["evil.͏com", "evil[.]com"],
+    ["evil.ㅤcom", "evil[.]com"],
+    ["evil.\u{E0061}com", "evil[.]com"],
+    ["evil.﻿com", "evil[.]com"],
+    ["evil。com", "evil[。]com"],
+    ["evil．com", "evil[.]com"],
+    ["evil｡com", "evil[。]com"],
+    ["evil․com", "evil[.]com"],
+    ["evil.ｃｏｍ", "evil[.]com"],
+    ["evil.ⓒⓞⓜ", "evil[.]com"],
+    ["evil.Ⓜ️e", "evil[.]Me"],
+    ["ｈｔｔｐｓ：／／localhost", "https[://]localhost"],
+    ["pay＠localhost", "pay[at]localhost"],
+    ["www.1x", "www[.]1x"],
+    ["WWW.💩", "WWW[.]💩"],
+    ["evil.xn--p1ai", "evil[.]xn--p1ai"],
+    ["192.168.0.1", "192[.]168[.]0[.]1"],
+    ["１９２。168．0.1", "192[。]168[.]0[.]1"],
+    ["see evil.com.", "see evil[.]com."],
+  ])("breaks up %s", (input, shown) => {
+    expect(asGuest(input)).toBe(shown);
+    if (!/:\/\/|：／／|www/i.test(input)) expect(asLocation(input)).toBe(shown);
+  });
+
+  it.each([
+    "St. John's", "Dr. Smith", "3.5", "24.12.2026", "from 7 p.m.", "U.S.A.", "Wait… what", "Wait…what", "2½ hours",
+    "Ana´s", "🎉 Party 👨‍👩‍👧 ❤️‍🔥 👩🏽‍🚀", "डॉ. हिन्दी शर्मा", "Zoë & José", "Dinner @ Sam's", "誕生日会。",
+  ])("leaves %s as written", (name) => {
+    expect(asGuest(name)).toBe(name);
+    expect(asLocation(name)).toBe(name);
+  });
+
+  it("shows an ordinary location, and only replaces a web address", () => {
+    expect(asLocation("St.Mary's Hall")).toBe("St[.]Mary's Hall");
+    expect(asLocation("12 High St.Perth")).toBe("12 High St[.]Perth");
+    expect(asLocation("Dinner @ Sam's")).toBe("Dinner @ Sam's");
+    expect(asLocation("evil.example/pay")).toBe("evil[.]example/pay");
+    for (const url of ["https://evil.example", "www.evil.example", "go to WWW。evil", "ht​tps:/​/evil", "ｗｗｗ．evil"]) {
+      expect(asLocation(url), url).toBe("See the event page");
+    }
+  });
+
+  it("handles very long hostile text quickly", () => {
+    const started = performance.now();
+    for (const part of ["1", "1.", "1.1.x", "a.", "@", "://", "w", "www.", ".", "‍", "❤️‍", "é"]) {
+      asLocation(part.repeat(100_000));
+    }
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+
   it("caps the bring list and says the host wrote the details", () => {
     const items = Array.from({ length: 15 }, (_, i) => `Item ${i}`);
     const email = renderRsvpEmail({ origin, event, rsvp, bringing: items, hour12: true });

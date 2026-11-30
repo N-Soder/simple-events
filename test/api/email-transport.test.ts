@@ -107,7 +107,7 @@ describe("verifyTurnstile", () => {
     expect(await verifyTurnstile("secret", "tok", null, HERE)).toBe(false);
   });
 
-  it("skips only the hostname and action checks for Cloudflare's always-pass test secrets", async () => {
+  it("skips only the hostname and action checks for Cloudflare's always-pass test secret", async () => {
     const placeholder = { success: true, hostname: "example.com", action: "test" };
     mockFetch(Response.json(placeholder));
     expect(await verifyTurnstile("1x0000000000000000000000000000000AA", "tok", null, HERE)).toBe(true);
@@ -115,5 +115,7 @@ describe("verifyTurnstile", () => {
     expect(await verifyTurnstile("1x0000000000000000000000000000000AA", "tok", null, HERE)).toBe(false);
     mockFetch(Response.json(placeholder));
     expect(await verifyTurnstile("not-a-test-secret", "tok", null, HERE)).toBe(false);
+    mockFetch(Response.json(placeholder));
+    expect(await verifyTurnstile("1x0000000000000000000000000000000AB", "tok", null, HERE)).toBe(false);
   });
 });

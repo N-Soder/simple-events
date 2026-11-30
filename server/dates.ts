@@ -2,9 +2,11 @@
 // deliberately a day wider on each side so a host in any timezone can pick
 // "today" or the last day of the window without being told no.
 //
-// Why validate at all: SQLite's date('2026-99-99') is NULL, so the retention
-// worker's `date(event_date) < ...` never matches such a row and it would live
-// forever. A shape check (`\d{4}-\d{2}-\d{2}`) is not enough.
+// Why validate at all: SQLite's date() is NULL for a month or day that is out of
+// range ('2026-99-99'), so the retention worker's `date(event_date) < ...` never
+// matches such a row and it would live forever. A day from 29 to 31 that the month
+// lacks is rolled over instead ('2026-02-31' is 2026-03-03), so the row expires on
+// a date the host never picked. A shape check (`\d{4}-\d{2}-\d{2}`) is not enough.
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;

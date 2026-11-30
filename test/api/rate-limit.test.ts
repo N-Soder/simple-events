@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import cleanupWorker from "../../cleanup-worker/src/index";
 import { onRequest } from "../../functions/api/[[route]]";
 import { hashPassword } from "../../server/password";
-import { clientNetwork, LIMITS, purgeRateLimits, takeSlot } from "../../server/rateLimit";
+import { clientNetwork, LIMITS, purgeRateLimits, takeSlot, VERIFY_RETRY_MS } from "../../server/rateLimit";
 import { futureDate } from "./helpers";
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -60,8 +60,15 @@ beforeEach(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+/** Blocked password checks still retry, but without the waiting. */
+function skipRetryWaits() {
+  const real = globalThis.setTimeout;
+  return vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void) => real(fn, 0)) as typeof setTimeout);
+}
+
 describe("password guessing", () => {
   it("blocks a brute force after ten wrong guesses, even with the right password", async () => {
+    skipRetryWaits();
     const { id } = await insertEvent("hunter22");
     const statuses: number[] = [];
     for (let i = 0; i < 40; i++) statuses.push((await guess(id, `wrong-${i}`)).status);
@@ -81,9 +88,49 @@ describe("password guessing", () => {
     const results = await Promise.all(Array.from({ length: 40 }, (_, i) => guess(id, `wrong-${i}`)));
     expect(results.filter((r) => r.status === 200)).toHaveLength(10);
     expect(results.filter((r) => r.status === 429)).toHaveLength(30);
+    expect(await total()).toBe(10);
+  });
+
+  it("lets a crowd unlock at the same moment from one network", async () => {
+    const { id } = await insertEvent("hunter22");
+    const results = await Promise.all(Array.from({ length: 30 }, () => guess(id, "hunter22")));
+    expect(results.map((r) => r.status)).toEqual(Array<number>(30).fill(200));
+    expect(results.every((r) => r.body.valid)).toBe(true);
+    expect(await total()).toBe(0);
+  });
+
+  it("checks at most ten wrong guesses when right ones run alongside", async () => {
+    const { id } = await insertEvent("hunter22");
+    const results = await Promise.all(Array.from({ length: 40 }, (_, i) => guess(id, i % 2 ? "hunter22" : `wrong-${i}`)));
+    expect(results.filter((r) => r.status === 200 && !r.body.valid).length).toBeLessThanOrEqual(10);
+    expect(await total()).toBe(results.filter((r) => r.status === 200 && !r.body.valid).length);
+  });
+
+  it("waits a bounded, jittered time for a slot", async () => {
+    const { id } = await insertEvent("hunter22");
+    for (let i = 0; i < 10; i++) await guess(id, "wrong");
+    const timer = skipRetryWaits();
+    expect((await guess(id, "hunter22")).status).toBe(429);
+    const waits = timer.mock.calls.map(([, ms]) => ms ?? 0).filter((ms) => ms >= 75);
+    expect(waits).toHaveLength(VERIFY_RETRY_MS.length);
+    waits.forEach((ms, i) => {
+      expect(ms).toBeGreaterThanOrEqual(VERIFY_RETRY_MS[i]);
+      expect(ms).toBeLessThanOrEqual(VERIFY_RETRY_MS[i] * 1.3);
+    });
+  });
+
+  it("takes a slot that is given back while it waits", async () => {
+    const { id } = await insertEvent("hunter22");
+    for (let i = 0; i < 9; i++) await guess(id, "wrong");
+    const held = await takeSlot(env.DB, requestFrom(IP), LIMITS.verify, id);
+    expect(held.allowed).toBe(true);
+    const waiting = guess(id, "hunter22");
+    setTimeout(() => void held.refund(), 50);
+    expect((await waiting).body.valid).toBe(true);
   });
 
   it("does not count successes", async () => {
+    skipRetryWaits();
     const { id } = await insertEvent("hunter22");
     for (let i = 0; i < 15; i++) expect((await guess(id, "hunter22")).body.valid).toBe(true);
     expect(await total()).toBe(0);
@@ -95,6 +142,7 @@ describe("password guessing", () => {
   });
 
   it("leaves other addresses and other events alone", async () => {
+    skipRetryWaits();
     const { id } = await insertEvent("hunter22");
     const other = await insertEvent("hunter22");
     for (let i = 0; i < 11; i++) await guess(id, "wrong");
@@ -104,6 +152,7 @@ describe("password guessing", () => {
   });
 
   it("counts one IPv6 /64 as one network", async () => {
+    skipRetryWaits();
     const { id } = await insertEvent("hunter22");
     for (let i = 1; i <= 10; i++) expect((await guess(id, "wrong", `2001:db8:1:2::${i}`)).status).toBe(200);
     expect((await guess(id, "wrong", "2001:db8:1:2:ffff::1")).status).toBe(429);
@@ -111,6 +160,7 @@ describe("password guessing", () => {
   });
 
   it("shares one count between requests with no address", async () => {
+    skipRetryWaits();
     const { id } = await insertEvent("hunter22");
     for (let i = 0; i < 10; i++) expect((await guess(id, "wrong", null)).status).toBe(200);
     expect((await guess(id, "wrong", null)).status).toBe(429);
@@ -384,5 +434,42 @@ describe("purgeRateLimits", () => {
     await waitOnExecutionContext(ctx);
     expect(await rows("rate_limits")).toHaveLength(0);
     expect(await rows("rate_limit_salts")).toHaveLength(0);
+  });
+
+  // Statements containing `match` fail; everything else is the real database.
+  const failingDb = (match: string) => new Proxy(env.DB, {
+    get(target, prop) {
+      if (prop === "prepare") {
+        return (sql: string) => target.prepare(sql.includes(match) ? "SELECT * FROM broken_on_purpose" : sql);
+      }
+      const value = Reflect.get(target, prop);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const brokenBucket = { list: () => Promise.reject(new Error("R2 is down")) } as unknown as R2Bucket;
+
+  it.each([
+    ["expired events", { DB: failingDb("SELECT id, banner_url FROM events") }, "delete expired events"],
+    ["the banner sweep", { R2: brokenBucket }, "sweep orphaned banners"],
+    ["the email purge", { DB: failingDb("DELETE FROM email_sends") }, "purge email send records"],
+    ["two steps", { DB: failingDb("FROM events"), R2: brokenBucket }, "delete expired events, sweep orphaned banners"],
+  ])("runs the other cleanup steps, then fails, when %s cannot be done", async (_, broken, failed) => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await takeSlot(env.DB, requestFrom(IP), LIMITS.email);
+    await env.DB.prepare("INSERT INTO email_sends (id, address_hash, event_id, sent_at) VALUES ('old', 'h', 'e', '2000-01-01 00:00:00')").run();
+    await env.DB.prepare("INSERT INTO events (id, name, event_date, admin_token) VALUES ('old', 'Old', '2000-01-01', 't')").run();
+    clock += 24 * 60 * MINUTE;
+
+    const waited: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => void waited.push(p) } as unknown as ExecutionContext;
+    await cleanupWorker.scheduled(createScheduledController() as unknown as ScheduledEvent, { ...env, ...broken }, ctx);
+    await expect(waited[0]).rejects.toThrow(`Cleanup failed: ${failed}`);
+
+    const steps = failed.split(", ");
+    expect(log.mock.calls.map(([message]) => message)).toEqual(steps.map((step) => `Cleanup step failed (${step}):`));
+    expect(await rows("rate_limits")).toHaveLength(0);
+    expect(await rows("email_sends")).toHaveLength(steps.includes("purge email send records") ? 1 : 0);
+    expect(await rows("events")).toHaveLength(steps.includes("delete expired events") ? 1 : 0);
   });
 });

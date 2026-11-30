@@ -36,12 +36,20 @@ describe("POST /api/upload content sniffing", () => {
     expect(await r2Keys()).toEqual(before);
   });
 
-  it("rejects a real image whose claimed type is different", async () => {
-    const before = await r2Keys();
-    const res = await upload(SAMPLE_IMAGES["image/png"], "image/jpeg");
-    expect(res.status).toBe(415);
-    expect(res.body.error).toContain("image/png");
-    expect(await r2Keys()).toEqual(before);
+  it("stores a mislabelled image under the type its bytes show", async () => {
+    for (const [bytes, claimed, actual, ext] of [
+      [SAMPLE_IMAGES["image/jpeg"], "image/png", "image/jpeg", "jpg"],
+      [SAMPLE_IMAGES["image/png"], "image/jpeg", "image/png", "png"],
+      [SAMPLE_IMAGES["image/webp"], "", "image/webp", "webp"],
+      [SAMPLE_IMAGES["image/gif"], "text/html", "image/gif", "gif"],
+    ] as const) {
+      const res = await upload(bytes, claimed, "banner.html");
+      expect(res.status, claimed).toBe(200);
+      expect(res.body.url).toMatch(new RegExp(`^/banners/[0-9a-f-]{36}\\.${ext}$`));
+      const object = await env.R2.get(res.body.url.slice("/banners/".length));
+      expect(object!.httpMetadata!.contentType).toBe(actual);
+      expect(new Uint8Array(await object!.arrayBuffer())).toEqual(new Uint8Array(bytes));
+    }
   });
 
   it("accepts each supported signature under its own type", async () => {
@@ -119,6 +127,13 @@ describe("calendar dates", () => {
     for (const ok of ["00:00", "09:05", "23:59"]) expect(checkEventTime("event_time", ok)).toBeNull();
     for (const bad of ["99:99", "24:00", "12:60", "1:30", "ab:cd"]) expect(checkEventTime("event_time", bad), bad).not.toBeNull();
     expect(checkEventTime("event_time", "99:99", "99:99")).toBeNull();
+  });
+});
+
+describe("SQLite date()", () => {
+  it("is NULL for an out of range month or day, but rolls over a day the month lacks", async () => {
+    const row = await env.DB.prepare("SELECT date('2026-99-99') AS bad, date('2026-02-31') AS rolled").first();
+    expect(row).toEqual({ bad: null, rolled: "2026-03-03" });
   });
 });
 

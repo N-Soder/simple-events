@@ -60,8 +60,38 @@ const MAX_ITEM = 40;
 const MAX_ITEMS = 10;
 const NO_LINK_LOCATION = "See the event page";
 
-/** Looks like something a mail client would make clickable. */
-const LINK_LIKE = /:\/\/|\bwww\b|@|[\p{L}\p{N}-]\.\p{L}{2,}|\d\.\d+\.\d+\.\d/iu;
+// Compatibility forms that can't be part of a domain name (IDNA disallows them)
+// and read badly once expanded: "½" to "1⁄2", "…" to "...", "´" to " ́".
+const KEEP_FORM = /[\s⁄]|\.\./u;
+// Characters that show as nothing, so "evil<soft hyphen>.com" is still a link.
+// Emoji are the exception: the variation selector after one and the joiner
+// between two are kept, as neither can sit between a dot and the letter after it.
+// Elsewhere joins are dropped, so a few Indic and Persian words lose a ligature.
+const INVISIBLE = /((?<=\p{Extended_Pictographic})️|(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}️])‍(?=\p{Extended_Pictographic}))|[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+
+/** The characters a reader (or a link detector) would end up with, on one line. */
+function plain(value: string): string {
+  const text = value
+    .replace(/[^\p{ASCII}]/gu, (char) => {
+      const form = char.normalize("NFKC");
+      return KEEP_FORM.test(form) ? char : form;
+    })
+    .replace(INVISIBLE, "$1")
+    .normalize("NFC");
+  return oneLine(text);
+}
+
+// A dot that could be inside a domain name: something other than a space before
+// it and a letter or mark after it, whatever the script. NFKC has already folded
+// "．" and "｡" into "." and "。", which browsers treat alike. A lone ASCII letter
+// after the dot ("7 p.m.", "U.S.") is left, since no top-level domain is that
+// short. After "www." or "ftp." any character will do. Every lookaround has a
+// fixed length, so this and the rules below are linear.
+const DOMAIN_DOT = /(?<=\S)[.。](?=[\p{L}\p{M}])(?![A-Za-z](?![\p{L}\p{M}\p{N}_-]))|(?<=www|ftp)[.。](?=\S)/giu;
+/** Four or more dotted numbers: 192.168.0.1, but not 3.5 or 24.12.2026. */
+const DOTTED_NUMBERS = /(?<!\p{Nd})\p{Nd}+(?:[.。]\p{Nd}+){3,}/gu;
+/** Text that is plainly a web address rather than a place. */
+const WEB_ADDRESS = /:\/\/|(?<![\p{L}\p{N}])www[.。]\S/iu;
 
 function truncate(value: string, max: number): string {
   const chars = Array.from(value);
@@ -70,27 +100,22 @@ function truncate(value: string, max: number): string {
 
 /**
  * Break up link-like tokens so they stay readable but are not clickable:
- * "http://evil.example" becomes "http[://]evil[.]example". Ordinary text such
- * as "St. John's" or "Dr. Smith" is left alone, because a dot only counts when
- * two letters follow it directly.
+ * "http://evil.example" becomes "http[://]evil[.]example". Expects plain() text.
  */
 function defuse(value: string): string {
   return value
     .replace(/:\/\//g, "[://]")
-    .replace(/@/g, "[at]")
-    .replace(/(?<=[\p{L}\p{N}-])\.(?=\p{L}{2})/gu, "[.]")
-    // Dotted numbers such as 192.168.0.1 (but not 3.5).
-    .replace(/(?<=\d)\.(?=\d+\.\d+\.\d)|(?<=\d\.\d+)\.(?=\d+\.\d)|(?<=\d\.\d+\.\d+)\.(?=\d)/g, "[.]");
+    .replace(/(?<=\S)@(?=\S)/g, "[at]")
+    .replace(DOTTED_NUMBERS, (number) => number.replace(/[.。]/g, "[$&]"))
+    .replace(DOMAIN_DOT, "[$&]");
 }
 
 /** Attacker-written text: one line, a sensible length, nothing clickable. */
-const safeText = (value: string, max: number) => defuse(truncate(oneLine(value), max));
+const safeText = (value: string, max: number) => defuse(truncate(plain(value), max));
 
-/** A location that looks like a link is not shown: the event page has it. */
-const safeLocation = (value: string) => {
-  const line = oneLine(value);
-  return LINK_LIKE.test(line) ? NO_LINK_LOCATION : safeText(line, MAX_LOCATION);
-};
+/** A location that is a web address is not shown: the event page has it. */
+const safeLocation = (value: string) =>
+  WEB_ADDRESS.test(plain(value)) ? NO_LINK_LOCATION : safeText(value, MAX_LOCATION);
 
 const HOST_WROTE = "The event details above were written by the host, not by Simple Events. If you weren’t expecting this email, you can ignore it.";
 

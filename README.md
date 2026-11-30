@@ -73,11 +73,13 @@ anything is uploaded (`src/lib/bannerImage.ts`):
   size limit instead, and the crop control is hidden for them.
 
 The server still validates type and size (`functions/api`), since none of the above
-can be trusted from the client. It does not believe the claimed MIME type either:
-`POST /api/upload` reads the leading bytes (`server/imageType.ts`) and requires them
-to match, for JPEG, PNG, GIF (87a/89a), WebP (`RIFF....WEBP`) and AVIF (an `ftyp` box
-naming `avif`/`avis`). Anything else, including empty or truncated files and
-HTML renamed to `.png`, gets a 415 and nothing is written to R2. SVG stays excluded.
+can be trusted from the client. It ignores the claimed MIME type: `POST /api/upload`
+reads the leading bytes (`server/imageType.ts`), and the type they show decides the
+stored extension and `Content-Type`, so a JPEG named `.png` is simply stored as a
+JPEG. JPEG, PNG, GIF (87a/89a), WebP (`RIFF....WEBP`) and AVIF (an `ftyp` box naming
+`avif`/`avis`) are recognised. Anything else, including SVG, a file cut short before
+its signature, and HTML renamed to `.png`, gets a 415 (an empty file a 400) and nothing
+is written to R2. Only the signature is checked, not that the rest of the file decodes.
 
 ## Event dates and times
 
@@ -87,8 +89,10 @@ timezones (UTC, `server/dates.ts`). `event_time` / `event_end_time` must be real
 clock times (`00:00` to `23:59`). The date pickers use the same window
 (`src/lib/eventDate.ts`). On `PUT /api/admin/update`, a value equal to what is
 already stored is always accepted, so an old event can still have its other details
-edited. Impossible dates matter because SQLite's `date()` is NULL for them, so the
-retention worker would never delete such a row. `MAX_UPLOAD_BYTES` in `src/lib/bannerImage.ts` and
+edited. Impossible dates matter because of SQLite's `date()` in the retention worker:
+it is NULL when the month or day is out of range (`2026-99-99`), so such a row would
+never be deleted, and it rolls a day the month lacks into the next one (`2026-02-31`
+becomes `2026-03-03`), so that row would expire on a date nobody picked. `MAX_UPLOAD_BYTES` in `src/lib/bannerImage.ts` and
 `MAX_BANNER_BYTES` in `functions/api/[[route]].ts` are the same number on purpose.
 
 ## Optional email
@@ -121,17 +125,22 @@ unless the deployment is configured to send (see `GET /api/config`).
   someone types an address.
   The server also requires the check to name this
   site's hostname and the right action (`create` or `rsvp`); Cloudflare's
-  documented always-pass test secrets return placeholder values, so only those
-  skip the hostname and action comparison, for local development.
+  documented always-pass test secret (`1x0000000000000000000000000000000AA`) returns
+  placeholder values, so it alone skips the hostname and action comparison, for local
+  development.
 - **Emails are hardened against phishing.** Anyone can enter anyone's
   address, so the event name, location and guest and item names in an email are
   attacker text. Both subjects are fixed ("Your RSVP is saved", "Your event
   links"), the map link (`location_url`) is never in the guest email, its
   Google Calendar link or its `.ics` (the in-app calendar exports keep it), text
-  is truncated, link-like text (URLs, `www.`, domains, addresses) is defused so
-  mail clients do not make it clickable, and a location that looks like a link
-  is replaced with "See the event page". Each email says the details were
-  written by the host.
+  is truncated, and a location holding `://` or `www.` is replaced with "See the
+  event page". Link-like text is broken up to discourage mail clients from making it
+  clickable: the text is normalised and stripped of invisible characters, then
+  `://`, `@` between characters, dotted IPv4 addresses and any dot that could be in a
+  domain name are bracketed (`evil[.]example`), in any script. "St.Mary's" without
+  the space is bracketed too. This is best effort: mail clients each have their own
+  link rules, phone numbers and street addresses may still be linked, and a reader
+  can always retype an address. Each email says the details were written by the host.
 
 ## Tech stack
 
@@ -379,6 +388,12 @@ triggers on the cleanup worker. Without it, a broken cleanup fails silently.
   - Guests on the same wifi share a count, which is why the RSVP limit is generous.
     Ten wrong passwords from one venue block the rest of that venue from *unlocking*
     the event until the window ends; guests who already have access are unaffected.
+  - A password check holds one of the ten slots while it runs and gives it back if the
+    password was right. Wrong guesses plus checks in progress therefore never exceed
+    ten, even in parallel. A check that finds no slot free tries again for a little
+    over a second before the `429`, so a group unlocking together normally gets
+    through. A very large group at the same instant, or one on a network that has
+    already used most of its wrong guesses, can still see a `429`.
   - There is no limit per event across all IPs, because anyone could use it to lock
     the guests out. Someone with many addresses can therefore keep guessing, so these
     limits are no substitute for a hard-to-guess password and a private link.
