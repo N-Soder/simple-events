@@ -9,14 +9,14 @@ import { usePageTitle } from "@/hooks/use-page-title";
 import { getEvent, submitRsvp, getRsvpByManageCode, updateRsvp, verifyPassword, ApiError, ReservedItem } from "@/lib/api";
 import { formatEventDate } from "@/lib/eventDate";
 import { formatTimeRange, prefers12Hour } from "@/lib/time";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { detectTimeZone, offsetLabel, zoneCity } from "@/lib/timezone";
 import { displayHost, isSafeHttpUrl } from "@/lib/url";
 import { safeStorage } from "@/lib/storage";
 import MarkdownContent from "@/components/MarkdownContent";
 import AddToCalendarButton from "@/components/AddToCalendarButton";
 import BringListSection, { BringItem } from "@/components/BringListSection";
-import RsvpSuccessScreen from "@/components/RsvpSuccessScreen";
-import RsvpSummaryCard from "@/components/RsvpSummaryCard";
+import YourReply from "@/components/YourReply";
 import AppHeader from "@/components/AppHeader";
 import Section from "@/components/Section";
 import GuestCountFields from "@/components/GuestCountFields";
@@ -131,12 +131,50 @@ const EventPage = () => {
 
   // RSVP management state
   const [managedRsvp, setManagedRsvp] = useState<ManagedRsvp | null>(null);
-  const [showSuccessScreen, setShowSuccessScreen] = useState(false);
   const [editMode, setEditMode] = useState(false);
+  // Set straight after sending, so "Your reply" reads as the confirmation
+  // until the guest does something else with it.
+  const [justSent, setJustSent] = useState(false);
   const [successClaimedItems, setSuccessClaimedItems] = useState<string[]>([]);
 
-  // Time format: detect browser locale preference, allow toggle
-  const [use12Hour, setUse12Hour] = useState<boolean>(prefers12Hour);
+  const isTouch = useCoarsePointer();
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const replyHeadingRef = useRef<HTMLHeadingElement>(null);
+  // Where focus should go once the next render has put it on the page.
+  const pendingFocus = useRef<"name" | "reply" | null>(null);
+
+  // The reply form, or "Your reply" in its place. While it is on screen the
+  // reply button at the top would only point at what the guest can already see.
+  const [replySlot, setReplySlot] = useState<HTMLElement | null>(null);
+  const [replySlotInView, setReplySlotInView] = useState(false);
+  useEffect(() => {
+    if (!replySlot || typeof IntersectionObserver === "undefined") {
+      setReplySlotInView(false);
+      return;
+    }
+    // The bottom strip of the screen does not count, so the button stays
+    // until the form is properly in view rather than just peeking in.
+    const observer = new IntersectionObserver(
+      ([entry]) => setReplySlotInView(entry.isIntersecting),
+      { rootMargin: "0px 0px -15% 0px" },
+    );
+    observer.observe(replySlot);
+    return () => observer.disconnect();
+  }, [replySlot]);
+
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (!target) return;
+    if (target === "name" && nameInputRef.current) {
+      pendingFocus.current = null;
+      nameInputRef.current.closest("section")?.scrollIntoView?.({ block: "start" });
+      nameInputRef.current.focus({ preventScroll: true });
+    } else if (target === "reply" && replyHeadingRef.current) {
+      pendingFocus.current = null;
+      replyHeadingRef.current.closest("section")?.scrollIntoView?.({ block: "start" });
+      replyHeadingRef.current.focus({ preventScroll: true });
+    }
+  });
 
   // The bring list as the RSVP form should see it. While editing, the guest's
   // own claims are released and re-submitted in the same request, so they must
@@ -353,7 +391,9 @@ const EventPage = () => {
       const result = await submitRsvp({
         event_id: id, access_token: accessToken, guest_name: guestName.trim(), adults, kids, honeypot,
         claim_items, custom_items,
-        email: guestEmail || undefined, turnstile_token, hour12: use12Hour,
+        // The server writes the time into the confirmation email, so it needs
+        // to know how this guest reads times.
+        email: guestEmail || undefined, turnstile_token, hour12: prefers12Hour(),
       });
 
       if (result.id && result.manage_code) {
@@ -376,7 +416,8 @@ const EventPage = () => {
       setCustomItems([]);
       setEmailNotice(guestEmail && result.email ? { address: guestEmail, status: result.email } : null);
       setEmail("");
-      setShowSuccessScreen(true);
+      setJustSent(true);
+      pendingFocus.current = "reply";
       loadEvent(accessToken);
     } catch (error: unknown) {
       // A bot-check token only works once, so get a new one for the retry.
@@ -439,7 +480,16 @@ const EventPage = () => {
     setSelectedNotes(notes);
     setCustomItems([]);
     setCustomItemInput("");
+    setJustSent(false);
     setEditMode(true);
+    pendingFocus.current = "name";
+  };
+
+  const cancelEdit = () => {
+    setEditMode(false);
+    setSelectedCounts(new Map());
+    setSelectedNotes(new Map());
+    setCustomItems([]);
   };
 
   const handleAddCustom = () => {
@@ -455,6 +505,7 @@ const EventPage = () => {
   const setRsvpCancelled = async (cancelled: boolean) => {
     if (!id || !managedRsvp || updatingRsvp) return;
     setUpdatingRsvp(true);
+    setJustSent(false);
     try {
       // The server releases every bring list claim when an RSVP is cancelled.
       await updateRsvp({
@@ -487,9 +538,9 @@ const EventPage = () => {
     return (
       <main id="main-content" className="min-h-[100dvh] bg-background">
         <AppHeader />
-        <div className="page-reading py-16" role="alert">
+        <div className="page-reading py-12 sm:py-16" role="alert">
           <h1 className="type-title">We couldn’t load this event</h1>
-          <p className="mt-3 text-sm leading-6 text-muted-foreground">Check your connection and try again.</p>
+          <p className="mt-2 type-support text-muted-foreground">Check your connection and try again.</p>
           <Button className="mt-6" onClick={start}>Try again</Button>
         </div>
       </main>
@@ -501,11 +552,18 @@ const EventPage = () => {
     return (
       <main id="main-content" className="min-h-[100dvh] bg-background">
         <AppHeader />
-        <div className="page-reading py-12" aria-busy="true" aria-label="Loading event">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="mt-5 h-12 w-3/4" />
-          <Skeleton className="mt-4 h-5 w-1/2" />
-          <Skeleton className="mt-10 h-80 w-full rounded-lg" />
+        <div className="page-reading pb-14 pt-6 sm:pt-10" aria-busy="true" aria-label="Loading event">
+          <Skeleton className="h-11 w-3/4" />
+          <div className="mt-5 space-y-3.5">
+            <Skeleton className="h-6 w-56" />
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="h-6 w-64" />
+          </div>
+          <div className="mt-6 flex gap-3">
+            <Skeleton className="h-11 w-24" />
+            <Skeleton className="h-11 w-44" />
+          </div>
+          <Skeleton className="mt-8 h-80 w-full rounded-lg" />
         </div>
       </main>
     );
@@ -528,11 +586,14 @@ const EventPage = () => {
                 id="event-password"
                 type="password"
                 placeholder="Event password"
+                autoComplete="current-password"
+                enterKeyHint="go"
                 value={passwordInput}
                 onChange={(e) => { setPasswordInput(e.target.value); setPasswordError(null); }}
                 aria-invalid={!!passwordError}
                 aria-describedby={passwordError ? "event-password-error" : undefined}
-                autoFocus
+                // On a phone the keyboard would cover the reason for the password.
+                autoFocus={!isTouch}
               />
               {passwordError && (
                 <p id="event-password-error" className="text-sm text-destructive" role="alert">{passwordError}</p>
@@ -543,24 +604,6 @@ const EventPage = () => {
             </form>
           </Section>
         </div>
-      </main>
-    );
-  }
-
-  if (showSuccessScreen && managedRsvp && data) {
-    return (
-      <main id="main-content" className="min-h-[100dvh] bg-background">
-        <AppHeader />
-        <RsvpSuccessScreen
-          guestName={managedRsvp.guest_name}
-          adults={managedRsvp.adults}
-          kids={managedRsvp.kids}
-          claimedItems={successClaimedItems}
-          emailNotice={emailNotice}
-          manageUrl={manageUrl}
-          calendarEvent={{ ...data.event, url: shareUrl }}
-          onViewEvent={() => setShowSuccessScreen(false)}
-        />
       </main>
     );
   }
@@ -578,168 +621,245 @@ const EventPage = () => {
   const zoneNote = event.event_time && event.timezone && event.timezone !== detectTimeZone()
     ? `${zoneCity(event.timezone)} time (${offsetLabel(event.timezone, new Date(`${event.event_date}T12:00:00Z`))})`
     : null;
-  const hasExistingRsvp = !!managedRsvp && !editMode;
   const isEditing = !!managedRsvp && editMode;
+  const calendarEvent = { ...event, url: shareUrl };
+  const timeRange = formatTimeRange(event.event_time, event.event_end_time);
+  const locationHref = isSafeHttpUrl(event.location_url) ? event.location_url : null;
+  const locationText = event.location || (locationHref ? displayHost(locationHref) : null);
+  const lastSpace = locationText ? locationText.lastIndexOf(" ") + 1 : 0;
+  const locationHead = locationText?.slice(0, lastSpace) ?? "";
+  const locationTail = locationText?.slice(lastSpace) ?? "";
+
+  const bringing = managedRsvp && managedRsvp.claimed_items.length > 0
+    ? managedRsvp.claimed_items.map((i) => (i.quantity > 1 ? `${i.item_name} ×${i.quantity}` : i.item_name))
+    : justSent ? successClaimedItems : [];
+
+  // The first-screen action follows where the guest is: no reply yet, a reply
+  // to change, or a cancelled one to take back.
+  const replyAction = managedRsvp && !editMode
+    ? managedRsvp.cancelled
+      ? { label: "Reply again", run: () => setRsvpCancelled(false) }
+      : { label: "Change reply", run: enterEditMode }
+    : {
+        label: isEditing ? "Change reply" : "Reply",
+        run: () => {
+          pendingFocus.current = "name";
+          // Nothing re-renders on its own here, so focus now.
+          nameInputRef.current?.closest("section")?.scrollIntoView?.({ block: "start" });
+          nameInputRef.current?.focus({ preventScroll: true });
+          pendingFocus.current = null;
+        },
+      };
+
+  const replyForm = (
+    <Section
+      variant="boxed"
+      id="reply"
+      title={isEditing ? "Change your reply" : "Can you make it?"}
+      description={isEditing ? undefined : "Add everyone included in your reply."}
+    >
+      <form onSubmit={isEditing ? handleEditRsvp : handleRsvp} className="space-y-6">
+        {!isEditing && (
+          <div className="absolute -left-[9999px]" aria-hidden="true">
+            <input tabIndex={-1} value={honeypot} onChange={(e) => setHoneypot(e.target.value)} autoComplete="off" />
+          </div>
+        )}
+
+        <div>
+          <Label htmlFor="guest_name">
+            Your name <span className="font-normal text-muted-foreground">(required)</span>
+          </Label>
+          <Input
+            ref={nameInputRef}
+            id="guest_name"
+            autoComplete="name"
+            autoCapitalize="words"
+            enterKeyHint="next"
+            value={guestName}
+            onChange={(e) => setGuestName(e.target.value)}
+            className="mt-1.5"
+            required
+            aria-required="true"
+          />
+        </div>
+        <GuestCountFields
+          adults={adults}
+          kids={kids}
+          onAdultsChange={setAdults}
+          onKidsChange={setKids}
+        />
+
+        {showBringList && (
+          <BringListSection
+            items={formItems}
+            message={event.bring_list_message}
+            mode={event.bring_list_mode ?? "open"}
+            selectedCounts={selectedCounts}
+            onUpdateCount={handleUpdateCount}
+            selectedNotes={selectedNotes}
+            onUpdateNote={handleUpdateNote}
+            customItems={customItems}
+            customItemInput={customItemInput}
+            onCustomItemInputChange={setCustomItemInput}
+            onAddCustomItem={handleAddCustom}
+            onRemoveCustomItem={removeCustomItem}
+          />
+        )}
+
+        {!isEditing && emailEnabled && turnstileSiteKey && (
+          <EmailField
+            ref={emailRef}
+            id="guest_email"
+            label="Email me a confirmation"
+            hint="Used once to send your confirmation and calendar file. Not stored."
+            value={email}
+            onChange={(value) => { setEmail(value); setEmailError(undefined); }}
+            siteKey={turnstileSiteKey}
+            action="rsvp"
+            error={emailError}
+          />
+        )}
+
+        <div className="flex gap-2">
+          {isEditing && (
+            <Button type="button" variant="outline" className="flex-1" onClick={cancelEdit}>
+              Cancel
+            </Button>
+          )}
+          <Button type="submit" className="flex-1" disabled={submittingRsvp}>
+            {submittingRsvp ? "Saving…" : isEditing ? "Save reply" : "Send reply"}
+          </Button>
+        </div>
+      </form>
+    </Section>
+  );
 
   return (
     <main id="main-content" className="page-texture min-h-[100dvh] bg-background">
       <AppHeader />
       {event.banner_url && (
-        <div className="h-52 w-full overflow-hidden border-b border-border sm:h-72 lg:h-80">
-          <img src={event.banner_url} alt="" className="h-full w-full object-cover" />
+        // A 2:1 box, capped in height, holds the banner's place before it
+        // loads, so the title under it does not jump.
+        <div className="aspect-[2/1] max-h-[11.25rem] w-full overflow-hidden border-b border-border bg-muted sm:max-h-80">
+          <img
+            src={event.banner_url}
+            alt=""
+            width={1600}
+            height={800}
+            decoding="async"
+            // React 18 does not know the camel-cased prop yet.
+            {...{ fetchpriority: "high" }}
+            className="h-full w-full object-cover"
+          />
         </div>
       )}
 
-      <article className="page-reading pb-14 pt-10 sm:pb-20 sm:pt-14">
+      <article className="page-reading pb-14 pt-6 sm:pb-20 sm:pt-10">
         <header>
-          <p className="eyebrow">You’re invited</p>
-          <h1 className="type-display mt-3 break-words">{event.name}</h1>
+          <h1 className="type-display break-words">{event.name}</h1>
 
-          <div className="mt-6 grid gap-3 text-sm text-muted-foreground sm:grid-cols-2">
-            <span className="flex min-h-11 items-center gap-2.5 rounded-md bg-muted/55 px-3.5">
-              <CalendarDays className="h-4 w-4" />
-              {formatEventDate(event.event_date)}
-            </span>
-            {event.event_time && (
-              <button
-                type="button"
-                className="flex min-h-11 items-center gap-2.5 rounded-md bg-muted/55 px-3.5 text-left underline decoration-dotted underline-offset-2 transition-colors hover:bg-muted"
-                title={use12Hour ? "Switch to 24-hour" : "Switch to AM/PM"}
-                aria-label={use12Hour ? "Switch to 24-hour time" : "Switch to AM/PM time"}
-                onClick={() => setUse12Hour((v) => !v)}
-              >
-                <Clock className="h-4 w-4" />
-                {formatTimeRange(event.event_time, event.event_end_time, use12Hour)}
-                {zoneNote && <span className="text-muted-foreground/80">· {zoneNote}</span>}
-              </button>
-            )}
-            {event.location && (
-              // Only ever linked when the stored URL is a plain http(s) address.
-              isSafeHttpUrl(event.location_url) ? (
-                <a
-                  href={event.location_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex min-h-11 items-center gap-2.5 rounded-md bg-muted/55 px-3.5 underline decoration-dotted underline-offset-2 transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <MapPin className="h-4 w-4" />
-                  {event.location}
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              ) : (
-                <span className="flex min-h-11 items-center gap-2.5 rounded-md bg-muted/55 px-3.5">
-                  <MapPin className="h-4 w-4" />
-                  {event.location}
+          <ul className="mt-5 space-y-3.5" aria-label="When and where">
+            <li className="flex items-start gap-3">
+              <CalendarDays className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span>{formatEventDate(event.event_date)}</span>
+            </li>
+            {timeRange && (
+              <li className="flex items-start gap-3">
+                <Clock className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span>
+                  {timeRange}
+                  {zoneNote && <span className="type-support text-muted-foreground"> · {zoneNote}</span>}
                 </span>
-              )
+              </li>
             )}
-            {!event.location && isSafeHttpUrl(event.location_url) && (
-              <a
-                href={event.location_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex min-h-11 items-center gap-2.5 rounded-md bg-muted/55 px-3.5 underline decoration-dotted underline-offset-2 transition-colors hover:bg-muted hover:text-foreground"
-              >
-                <MapPin className="h-4 w-4" />
-                {displayHost(event.location_url)}
-                <ExternalLink className="h-3 w-3" />
-              </a>
+            {locationText && (
+              <li className="flex items-start gap-3">
+                <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                {locationHref ? (
+                  // Only ever linked when the stored URL is a plain http(s)
+                  // address. The padding makes a 44px target without moving
+                  // the row off the rhythm of the two above it.
+                  <a
+                    href={locationHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="-my-2.5 min-w-0 break-words rounded-sm py-2.5 underline decoration-foreground/30 underline-offset-4 transition-colors hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {locationHead}
+                    {/* The icon stays with the last word rather than wrapping alone. */}
+                    <span className="whitespace-nowrap">
+                      {locationTail}
+                      <ExternalLink className="ml-1.5 inline h-4 w-4 align-[-0.125em] text-muted-foreground" aria-hidden="true" />
+                    </span>
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                ) : (
+                  <span className="min-w-0 break-words">{locationText}</span>
+                )}
+              </li>
             )}
-          </div>
+          </ul>
 
-          <div className="mt-5">
-            <AddToCalendarButton event={{ ...event, url: shareUrl }} />
-          </div>
-
-          {event.description && (
-            <div className="mt-6 border-t border-border pt-5 leading-7">
-              <MarkdownContent content={event.description} />
+          {/* Straight after a reply the calendar is offered in the confirmation. */}
+          {(!replySlotInView || !justSent) && (
+            <div className="mt-6 flex flex-wrap gap-3">
+              {!replySlotInView && (
+                <Button className="grow px-6 sm:grow-0" onClick={replyAction.run} disabled={updatingRsvp}>
+                  {replyAction.label}
+                </Button>
+              )}
+              {!justSent && <AddToCalendarButton size="default" className="grow sm:grow-0" event={calendarEvent} />}
             </div>
           )}
         </header>
 
-        {!hasExistingRsvp && (
-          <Section
-            variant="boxed"
-            className="mt-6 sm:mt-8"
-            title={isEditing ? "Change your reply" : "Can you make it?"}
-            description={isEditing ? undefined : "Add everyone included in your reply."}
-          >
-            <form onSubmit={isEditing ? handleEditRsvp : handleRsvp} className="space-y-6">
-              {!isEditing && (
-                <div className="absolute -left-[9999px]" aria-hidden="true">
-                  <input tabIndex={-1} value={honeypot} onChange={(e) => setHoneypot(e.target.value)} autoComplete="off" />
-                </div>
-              )}
-
-              <div>
-                <Label htmlFor="guest_name">Your name *</Label>
-                <Input id="guest_name" autoComplete="name" value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Your name" className="mt-1.5" required />
-              </div>
-              <GuestCountFields
-                adults={adults}
-                kids={kids}
-                onAdultsChange={setAdults}
-                onKidsChange={setKids}
+        {managedRsvp && (
+          <div ref={setReplySlot} className="mt-8">
+            {isEditing ? replyForm : (
+              <YourReply
+                guestName={managedRsvp.guest_name}
+                adults={managedRsvp.adults}
+                kids={managedRsvp.kids}
+                bringing={bringing}
+                cancelled={managedRsvp.cancelled}
+                justSent={justSent}
+                emailNotice={emailNotice}
+                manageUrl={manageUrl}
+                calendarEvent={calendarEvent}
+                busy={updatingRsvp}
+                onEdit={enterEditMode}
+                onCancel={() => setRsvpCancelled(true)}
+                onReplyAgain={() => setRsvpCancelled(false)}
+                headingRef={replyHeadingRef}
               />
+            )}
+          </div>
+        )}
 
-              {showBringList && (
-                <BringListSection
-                  items={formItems}
-                  message={event.bring_list_message}
-                  mode={event.bring_list_mode ?? "open"}
-                  selectedCounts={selectedCounts}
-                  onUpdateCount={handleUpdateCount}
-                  selectedNotes={selectedNotes}
-                  onUpdateNote={handleUpdateNote}
-                  customItems={customItems}
-                  customItemInput={customItemInput}
-                  onCustomItemInputChange={setCustomItemInput}
-                  onAddCustomItem={handleAddCustom}
-                  onRemoveCustomItem={removeCustomItem}
-                />
-              )}
+        {event.description && (
+          <div className="mt-8 border-t border-border pt-6 leading-7">
+            <MarkdownContent content={event.description} />
+          </div>
+        )}
 
-              {!isEditing && emailEnabled && turnstileSiteKey && (
-                <EmailField
-                  ref={emailRef}
-                  id="guest_email"
-                  label="Email me a confirmation"
-                  hint="Used once to send your confirmation and calendar file. Not stored."
-                  value={email}
-                  onChange={(value) => { setEmail(value); setEmailError(undefined); }}
-                  siteKey={turnstileSiteKey}
-                  action="rsvp"
-                  error={emailError}
-                />
-              )}
-
-              <div className="flex gap-2">
-                {isEditing && (
-                  <Button type="button" variant="outline" className="flex-1" onClick={() => { setEditMode(false); setSelectedCounts(new Map()); setSelectedNotes(new Map()); setCustomItems([]); }}>
-                    Cancel
-                  </Button>
-                )}
-                <Button type="submit" className="flex-1" disabled={submittingRsvp}>
-                  {submittingRsvp ? "Saving…" : isEditing ? "Save reply" : "Send reply"}
-                </Button>
-              </div>
-            </form>
-          </Section>
+        {!managedRsvp && (
+          <div ref={setReplySlot} className="mt-8">
+            {replyForm}
+          </div>
         )}
 
         {event.guest_visibility !== "hidden" && totalAttending > 0 && (
           <Section
             className="mt-10"
             titleId="guest-list-heading"
-            title={event.guest_visibility === "full" ? "Who’s coming" : "Attending"}
+            title={event.guest_visibility === "full" ? `Who’s coming · ${totalAdults + totalKids}` : "Attending"}
           >
             {event.guest_visibility === "full" ? (
               <ul className="divide-y divide-border">
                 {guestList.map((r) => (
                   <li key={r.id} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
-                    <span className="font-medium">{r.guest_name}</span>
-                    <span className="text-sm text-muted-foreground">
+                    <span className="min-w-0 break-words font-medium">{r.guest_name}</span>
+                    <span className="shrink-0 type-support text-muted-foreground">
                       {r.adults} adult{r.adults !== 1 ? "s" : ""}{r.kids > 0 ? `, ${r.kids} kid${r.kids !== 1 ? "s" : ""}` : ""}
                     </span>
                   </li>
@@ -751,19 +871,6 @@ const EventPage = () => {
               </p>
             )}
           </Section>
-        )}
-
-        {hasExistingRsvp && (
-          <RsvpSummaryCard
-            guestName={managedRsvp.guest_name}
-            adults={managedRsvp.adults}
-            kids={managedRsvp.kids}
-            claimedItems={managedRsvp.claimed_items}
-            cancelled={managedRsvp.cancelled}
-            onEdit={enterEditMode}
-            onCancel={() => setRsvpCancelled(true)}
-            onReRsvp={() => setRsvpCancelled(false)}
-          />
         )}
       </article>
     </main>
