@@ -8,7 +8,7 @@ import EmailField, { type EmailFieldHandle } from "@/components/EmailField";
 import { DisclosureSection, FormSection, OptionSection, ToggleSection } from "@/components/FormSections";
 import GuestVisibilityField from "@/components/GuestVisibilityField";
 import LocationField from "@/components/LocationField";
-import MarkdownEditor from "@/components/MarkdownEditor";
+import MarkdownEditor from "@/components/LazyMarkdownEditor";
 import TimeField from "@/components/TimeField";
 import TimeZoneNote from "@/components/TimeZoneNote";
 import {
