@@ -155,7 +155,7 @@ const EmailField = forwardRef<EmailFieldHandle, EmailFieldProps>(
           aria-invalid={!!message}
           aria-describedby={`${id}-hint`}
         />
-        <p id={`${id}-hint`} className="mt-1.5 text-xs leading-5 text-muted-foreground">
+        <p id={`${id}-hint`} className="mt-1.5 type-support text-muted-foreground">
           {hint}{" "}
           <Link to="/privacy" className="underline underline-offset-2 hover:text-foreground">Privacy</Link>
         </p>

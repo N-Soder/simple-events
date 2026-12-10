@@ -90,7 +90,7 @@ const RichTextToolbar = ({ editor, editorId, ariaLabel }: RichTextToolbarProps) 
         active={state.isBold}
         onClick={() => editor?.chain().focus().toggleBold().run()}
       >
-        <Bold className="h-4 w-4" />
+        <Bold className="h-4 w-4" aria-hidden="true" />
       </ToolbarButton>
       <ToolbarButton
         label="Italic"
@@ -98,7 +98,7 @@ const RichTextToolbar = ({ editor, editorId, ariaLabel }: RichTextToolbarProps) 
         active={state.isItalic}
         onClick={() => editor?.chain().focus().toggleItalic().run()}
       >
-        <Italic className="h-4 w-4" />
+        <Italic className="h-4 w-4" aria-hidden="true" />
       </ToolbarButton>
       <RichTextLinkControl editor={editor} editorId={editorId} active={state.isLink} />
 
@@ -110,14 +110,14 @@ const RichTextToolbar = ({ editor, editorId, ariaLabel }: RichTextToolbarProps) 
         active={state.isBulletList}
         onClick={() => editor?.chain().focus().toggleBulletList().run()}
       >
-        <List className="h-4 w-4" />
+        <List className="h-4 w-4" aria-hidden="true" />
       </ToolbarButton>
       <ToolbarButton
         label="Numbered list"
         active={state.isOrderedList}
         onClick={() => editor?.chain().focus().toggleOrderedList().run()}
       >
-        <ListOrdered className="h-4 w-4" />
+        <ListOrdered className="h-4 w-4" aria-hidden="true" />
       </ToolbarButton>
 
       {/* Phones and tablets have their own undo, and at 44px the row would
@@ -131,7 +131,7 @@ const RichTextToolbar = ({ editor, editorId, ariaLabel }: RichTextToolbarProps) 
         disabled={!state.canUndo}
         onClick={() => editor?.chain().focus().undo().run()}
       >
-        <Undo2 className="h-4 w-4" />
+        <Undo2 className="h-4 w-4" aria-hidden="true" />
       </ToolbarButton>
       <ToolbarButton
         className="touch:hidden"
@@ -140,7 +140,7 @@ const RichTextToolbar = ({ editor, editorId, ariaLabel }: RichTextToolbarProps) 
         disabled={!state.canRedo}
         onClick={() => editor?.chain().focus().redo().run()}
       >
-        <Redo2 className="h-4 w-4" />
+        <Redo2 className="h-4 w-4" aria-hidden="true" />
       </ToolbarButton>
     </div>
   );

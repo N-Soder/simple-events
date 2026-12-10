@@ -102,7 +102,7 @@ const RichTextLinkControl = ({ editor, editorId, active }: RichTextLinkControlPr
               className="mt-2 px-2 text-muted-foreground"
               onClick={removeLink}
             >
-              <Unlink className="h-3.5 w-3.5" />
+              <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
               Remove link
             </Button>
           )}

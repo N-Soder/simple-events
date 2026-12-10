@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { useWatch, type FieldErrors } from "react-hook-form";
 import { Plus, X } from "lucide-react";
 import BannerField from "@/components/BannerField";
@@ -114,6 +114,27 @@ const EventForm = ({
   const storedDateOutOfRange = !!values.stored_date && !!eventDateProblem(values.stored_date);
   const bounds = storedDateOutOfRange ? undefined : eventDateBounds();
   const docked = !submitRow.dockWhenDirty || isDirty;
+  const barRef = useRef<HTMLDivElement>(null);
+
+  // Toasts stack above the docked bar rather than behind it, so they need its
+  // height. Only while the bar is fixed to the screen: from sm it is a row.
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar || !docked) return;
+    const root = document.documentElement;
+    const publish = () => {
+      const fixed = getComputedStyle(bar).position === "fixed";
+      if (fixed) root.style.setProperty("--docked-bar-height", `${bar.offsetHeight}px`);
+      else root.style.removeProperty("--docked-bar-height");
+    };
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--docked-bar-height");
+    };
+  }, [docked]);
   const describedBy = (...ids: Array<string | false | undefined>) => ids.filter(Boolean).join(" ") || undefined;
 
   // Switching the photo off means "this event has no banner", rather than
@@ -363,6 +384,7 @@ const EventForm = ({
           reach; from sm it is simply the last row of the form. */}
       <div className="sm:pt-2">
         <div
+          ref={barRef}
           className={cn(
             "fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_16px_hsl(var(--foreground)/0.06)]",
             "sm:static sm:z-auto sm:flex sm:items-center sm:gap-4 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none",
@@ -503,7 +525,7 @@ const BringSuggestions = ({ mode, draftItems, onDraftItemsChange, live }: BringS
           disabled={!newItem.trim() || !!live?.adding}
           aria-label="Add bring list item"
         >
-          <Plus />
+          <Plus aria-hidden="true" />
         </Button>
       </div>
       {rows.length > 0 && (

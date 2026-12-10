@@ -581,7 +581,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button variant="destructive" disabled={deleting}>
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                       Delete event
                     </Button>
                   </AlertDialogTrigger>

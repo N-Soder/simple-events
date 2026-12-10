@@ -284,7 +284,7 @@ const BannerField = ({ initialUrl = null, onChange, label = "Banner photo (optio
                   disabled={busy}
                   onClick={() => inputRef.current?.click()}
                 >
-                  <Upload className="h-4 w-4" />
+                  <Upload className="h-4 w-4" aria-hidden="true" />
                   <span className="hidden sm:inline">Replace</span>
                 </Button>
                 <Button
@@ -294,7 +294,7 @@ const BannerField = ({ initialUrl = null, onChange, label = "Banner photo (optio
                   aria-label="Choose banner from gallery"
                   onClick={() => setPresetsOpen(true)}
                 >
-                  <Images className="h-4 w-4" />
+                  <Images className="h-4 w-4" aria-hidden="true" />
                   <span className="hidden sm:inline">Gallery</span>
                 </Button>
                 <Button
