@@ -1,9 +1,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { CalendarDays, Clock, ExternalLink, MapPin, Users } from "lucide-react";
+import { CalendarDays, Clock, ExternalLink, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { getEvent, submitRsvp, getRsvpByManageCode, updateRsvp, verifyPassword, ApiError, ReservedItem } from "@/lib/api";
@@ -18,6 +17,7 @@ import BringListSection, { BringItem } from "@/components/BringListSection";
 import RsvpSuccessScreen from "@/components/RsvpSuccessScreen";
 import RsvpSummaryCard from "@/components/RsvpSummaryCard";
 import AppHeader from "@/components/AppHeader";
+import Section from "@/components/Section";
 import GuestCountFields from "@/components/GuestCountFields";
 import { Skeleton } from "@/components/ui/skeleton";
 import EmailField, { type EmailFieldHandle } from "@/components/EmailField";
@@ -484,8 +484,8 @@ const EventPage = () => {
     return (
       <main id="main-content" className="min-h-[100dvh] bg-background">
         <AppHeader />
-        <div className="mx-auto max-w-sm px-4 py-16 text-center" role="alert">
-          <h1 className="text-3xl">We couldn’t load this event</h1>
+        <div className="page-reading py-16" role="alert">
+          <h1 className="type-title">We couldn’t load this event</h1>
           <p className="mt-3 text-sm leading-6 text-muted-foreground">Check your connection and try again.</p>
           <Button className="mt-6" onClick={start}>Try again</Button>
         </div>
@@ -498,7 +498,7 @@ const EventPage = () => {
     return (
       <main id="main-content" className="min-h-[100dvh] bg-background">
         <AppHeader />
-        <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6" aria-busy="true" aria-label="Loading event">
+        <div className="page-reading py-12" aria-busy="true" aria-label="Loading event">
           <Skeleton className="h-4 w-24" />
           <Skeleton className="mt-5 h-12 w-3/4" />
           <Skeleton className="mt-4 h-5 w-1/2" />
@@ -512,14 +512,13 @@ const EventPage = () => {
     return (
       <main id="main-content" className="page-texture min-h-[100dvh] bg-background">
         <AppHeader />
-        <div className="flex min-h-[calc(100dvh-4rem)] items-center justify-center px-4 py-12">
-        <Card className="surface-panel w-full max-w-sm border-0 shadow-none">
-          <CardHeader>
-            <p className="eyebrow">Private event</p>
-            <h1 className="mt-2 text-3xl">Enter the event password</h1>
-            <p className="pt-2 text-sm leading-6 text-muted-foreground">The host protected this page. Ask them for the password if it wasn’t shared with you.</p>
-          </CardHeader>
-          <CardContent>
+        <div className="page-reading py-12 sm:py-16">
+          <Section
+            variant="boxed"
+            headingLevel={1}
+            title="Enter the event password"
+            description="The host protected this page. Ask them for the password if it wasn’t shared with you."
+          >
             <form onSubmit={handlePasswordSubmit} className="space-y-4">
               <Label htmlFor="event-password">Password</Label>
               <Input
@@ -539,8 +538,7 @@ const EventPage = () => {
                 {loading ? "Checking…" : "Open event"}
               </Button>
             </form>
-          </CardContent>
-        </Card>
+          </Section>
         </div>
       </main>
     );
@@ -549,6 +547,7 @@ const EventPage = () => {
   if (showSuccessScreen && managedRsvp && data) {
     return (
       <main id="main-content" className="min-h-[100dvh] bg-background">
+        <AppHeader />
         <RsvpSuccessScreen
           guestName={managedRsvp.guest_name}
           adults={managedRsvp.adults}
@@ -588,10 +587,10 @@ const EventPage = () => {
         </div>
       )}
 
-      <article className="mx-auto max-w-3xl px-4 pb-14 pt-10 sm:px-6 sm:pb-20 sm:pt-14">
+      <article className="page-reading pb-14 pt-10 sm:pb-20 sm:pt-14">
         <header>
           <p className="eyebrow">You’re invited</p>
-          <h1 className="mt-3 text-4xl leading-tight tracking-[-0.03em] sm:text-6xl">{event.name}</h1>
+          <h1 className="type-display mt-3 break-words">{event.name}</h1>
 
           <div className="mt-6 grid gap-3 text-sm text-muted-foreground sm:grid-cols-2">
             <span className="flex min-h-11 items-center gap-2.5 rounded-md bg-muted/55 px-3.5">
@@ -651,111 +650,105 @@ const EventPage = () => {
           </div>
 
           {event.description && (
-            <div className="mt-6 max-w-2xl border-t border-border pt-5 leading-7">
+            <div className="mt-6 border-t border-border pt-5 leading-7">
               <MarkdownContent content={event.description} />
             </div>
           )}
         </header>
 
         {!hasExistingRsvp && (
-          <Card className="surface-panel mt-6 border-0 shadow-none sm:mt-8">
-            <CardHeader className="border-b border-border pb-5">
-              <p className="eyebrow">Your reply</p>
-              <h2 className="mt-1 font-serif text-3xl">{isEditing ? "Update your RSVP" : "Can you make it?"}</h2>
-              {!isEditing && <p className="pt-1 text-sm text-muted-foreground">Add everyone included in your reply.</p>}
-            </CardHeader>
-            <CardContent className="pt-5">
-              <form onSubmit={isEditing ? handleEditRsvp : handleRsvp} className="space-y-6">
-                {!isEditing && (
-                  <div className="absolute -left-[9999px]" aria-hidden="true">
-                    <input tabIndex={-1} value={honeypot} onChange={(e) => setHoneypot(e.target.value)} autoComplete="off" />
-                  </div>
-                )}
-
-                <div>
-                  <Label htmlFor="guest_name">Your name *</Label>
-                  <Input id="guest_name" autoComplete="name" value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Your name" className="mt-1.5" required />
+          <Section
+            variant="boxed"
+            className="mt-6 sm:mt-8"
+            title={isEditing ? "Update your RSVP" : "Can you make it?"}
+            description={isEditing ? undefined : "Add everyone included in your reply."}
+          >
+            <form onSubmit={isEditing ? handleEditRsvp : handleRsvp} className="space-y-6">
+              {!isEditing && (
+                <div className="absolute -left-[9999px]" aria-hidden="true">
+                  <input tabIndex={-1} value={honeypot} onChange={(e) => setHoneypot(e.target.value)} autoComplete="off" />
                 </div>
-                <GuestCountFields
-                  adults={adults}
-                  kids={kids}
-                  onAdultsChange={setAdults}
-                  onKidsChange={setKids}
+              )}
+
+              <div>
+                <Label htmlFor="guest_name">Your name *</Label>
+                <Input id="guest_name" autoComplete="name" value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Your name" className="mt-1.5" required />
+              </div>
+              <GuestCountFields
+                adults={adults}
+                kids={kids}
+                onAdultsChange={setAdults}
+                onKidsChange={setKids}
+              />
+
+              {showBringList && (
+                <BringListSection
+                  items={formItems}
+                  message={event.bring_list_message}
+                  mode={event.bring_list_mode ?? "open"}
+                  selectedCounts={selectedCounts}
+                  onUpdateCount={handleUpdateCount}
+                  selectedNotes={selectedNotes}
+                  onUpdateNote={handleUpdateNote}
+                  customItems={customItems}
+                  customItemInput={customItemInput}
+                  onCustomItemInputChange={setCustomItemInput}
+                  onAddCustomItem={handleAddCustom}
+                  onRemoveCustomItem={removeCustomItem}
                 />
+              )}
 
-                {showBringList && (
-                  <BringListSection
-                    items={formItems}
-                    message={event.bring_list_message}
-                    mode={event.bring_list_mode ?? "open"}
-                    selectedCounts={selectedCounts}
-                    onUpdateCount={handleUpdateCount}
-                    selectedNotes={selectedNotes}
-                    onUpdateNote={handleUpdateNote}
-                    customItems={customItems}
-                    customItemInput={customItemInput}
-                    onCustomItemInputChange={setCustomItemInput}
-                    onAddCustomItem={handleAddCustom}
-                    onRemoveCustomItem={removeCustomItem}
-                  />
-                )}
+              {!isEditing && emailEnabled && turnstileSiteKey && (
+                <EmailField
+                  ref={emailRef}
+                  id="guest_email"
+                  label="Email me a confirmation"
+                  hint="Used once to send your confirmation and calendar file. Not stored."
+                  value={email}
+                  onChange={(value) => { setEmail(value); setEmailError(undefined); }}
+                  siteKey={turnstileSiteKey}
+                  action="rsvp"
+                  error={emailError}
+                />
+              )}
 
-                {!isEditing && emailEnabled && turnstileSiteKey && (
-                  <EmailField
-                    ref={emailRef}
-                    id="guest_email"
-                    label="Email me a confirmation"
-                    hint="Used once to send your confirmation and calendar file. Not stored."
-                    value={email}
-                    onChange={(value) => { setEmail(value); setEmailError(undefined); }}
-                    siteKey={turnstileSiteKey}
-                    action="rsvp"
-                    error={emailError}
-                  />
-                )}
-
-                <div className="flex gap-2">
-                  {isEditing && (
-                    <Button type="button" variant="outline" className="flex-1" onClick={() => { setEditMode(false); setSelectedCounts(new Map()); setSelectedNotes(new Map()); setCustomItems([]); }}>
-                      Cancel
-                    </Button>
-                  )}
-                  <Button type="submit" className="flex-1" disabled={submittingRsvp}>
-                    {submittingRsvp ? "Saving…" : isEditing ? "Update RSVP" : "Send RSVP"}
+              <div className="flex gap-2">
+                {isEditing && (
+                  <Button type="button" variant="outline" className="flex-1" onClick={() => { setEditMode(false); setSelectedCounts(new Map()); setSelectedNotes(new Map()); setCustomItems([]); }}>
+                    Cancel
                   </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
+                )}
+                <Button type="submit" className="flex-1" disabled={submittingRsvp}>
+                  {submittingRsvp ? "Saving…" : isEditing ? "Update RSVP" : "Send RSVP"}
+                </Button>
+              </div>
+            </form>
+          </Section>
         )}
 
         {event.guest_visibility !== "hidden" && totalAttending > 0 && (
-          <section className="mt-10 border-t border-border pt-7" aria-labelledby="guest-list-heading">
-            <div>
-              <h2 className="flex items-center gap-2 font-serif text-2xl">
-                <Users className="h-5 w-5" />
-                <span id="guest-list-heading">{event.guest_visibility === "full" ? "Who’s coming" : "Attending"}</span>
-              </h2>
-            </div>
-            <div className="mt-4">
-              {event.guest_visibility === "full" ? (
-                <ul className="space-y-2">
-                  {guestList.map((r) => (
-                    <li key={r.id} className="flex items-center justify-between gap-4 border-b border-border py-3 last:border-0">
-                      <span className="font-medium">{r.guest_name}</span>
-                      <span className="text-sm text-muted-foreground">
-                        {r.adults} adult{r.adults !== 1 ? "s" : ""}{r.kids > 0 ? `, ${r.kids} kid${r.kids !== 1 ? "s" : ""}` : ""}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-muted-foreground">
-                  {totalAdults} adult{totalAdults !== 1 ? "s" : ""}{totalKids > 0 ? ` and ${totalKids} kid${totalKids !== 1 ? "s" : ""}` : ""} attending
-                </p>
-              )}
-            </div>
-          </section>
+          <Section
+            className="mt-10"
+            titleId="guest-list-heading"
+            title={event.guest_visibility === "full" ? "Who’s coming" : "Attending"}
+          >
+            {event.guest_visibility === "full" ? (
+              <ul className="divide-y divide-border">
+                {guestList.map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+                    <span className="font-medium">{r.guest_name}</span>
+                    <span className="text-sm text-muted-foreground">
+                      {r.adults} adult{r.adults !== 1 ? "s" : ""}{r.kids > 0 ? `, ${r.kids} kid${r.kids !== 1 ? "s" : ""}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted-foreground">
+                {totalAdults} adult{totalAdults !== 1 ? "s" : ""}{totalKids > 0 ? ` and ${totalKids} kid${totalKids !== 1 ? "s" : ""}` : ""} attending
+              </p>
+            )}
+          </Section>
         )}
 
         {hasExistingRsvp && (

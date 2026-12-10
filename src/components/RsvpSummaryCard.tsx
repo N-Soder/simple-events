@@ -1,6 +1,6 @@
-import { User, Pencil, XCircle, RotateCcw } from "lucide-react";
+import { Pencil, XCircle, RotateCcw } from "lucide-react";
+import Section from "@/components/Section";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,33 +36,28 @@ const RsvpSummaryCard = ({
 }: RsvpSummaryCardProps) => {
   if (cancelled) {
     return (
-      <Card className="surface-panel mt-6 border-0 opacity-70 shadow-none">
-        <CardHeader className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="flex items-center gap-2 font-serif text-2xl text-muted-foreground">
-            <User className="h-5 w-5" />
-            Your RSVP <span className="font-sans text-sm font-medium">Cancelled</span>
-          </h2>
-          {onReRsvp && (
-            <Button variant="outline" size="sm" onClick={onReRsvp}>
-              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-              Re-RSVP
-            </Button>
-          )}
-        </CardHeader>
-        <CardContent className="pt-5">
-          <p className="text-muted-foreground">You cancelled your RSVP for this event.</p>
-        </CardContent>
-      </Card>
+      <Section
+        variant="boxed"
+        className="mt-6"
+        title={<>Your RSVP <span className="ml-1 text-sm font-medium text-muted-foreground">Cancelled</span></>}
+        action={onReRsvp && (
+          <Button variant="outline" size="sm" onClick={onReRsvp}>
+            <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+            Re-RSVP
+          </Button>
+        )}
+      >
+        <p className="text-muted-foreground">You cancelled your RSVP for this event.</p>
+      </Section>
     );
   }
 
   return (
-    <Card className="surface-panel mt-6 border-0 shadow-none">
-      <CardHeader className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="flex items-center gap-2 font-serif text-2xl">
-          <User className="h-5 w-5" />
-          Your RSVP
-        </h2>
+    <Section
+      variant="boxed"
+      className="mt-6"
+      title="Your RSVP"
+      action={
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={onEdit}>
             <Pencil className="mr-1.5 h-3.5 w-3.5" />
@@ -93,29 +88,30 @@ const RsvpSummaryCard = ({
             </AlertDialog>
           )}
         </div>
-      </CardHeader>
-      <CardContent className="space-y-3 pt-5">
-        <div className="flex justify-between">
-          <span className="text-muted-foreground">Name</span>
-          <span className="font-medium">{guestName}</span>
+      }
+    >
+      <dl className="divide-y divide-border">
+        <div className="flex justify-between gap-4 pb-3">
+          <dt className="text-muted-foreground">Name</dt>
+          <dd className="font-medium">{guestName}</dd>
         </div>
-        <div className="flex justify-between">
-          <span className="text-muted-foreground">Guests</span>
-          <span className="font-medium">
+        <div className="flex justify-between gap-4 py-3 last:pb-0">
+          <dt className="text-muted-foreground">Guests</dt>
+          <dd className="font-medium">
             {adults} adult{adults !== 1 ? "s" : ""}
             {kids > 0 ? `, ${kids} kid${kids !== 1 ? "s" : ""}` : ""}
-          </span>
+          </dd>
         </div>
         {claimedItems.length > 0 && (
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Bringing</span>
-            <span className="font-medium text-right">
+          <div className="flex justify-between gap-4 pt-3">
+            <dt className="text-muted-foreground">Bringing</dt>
+            <dd className="text-right font-medium">
               {claimedItems.map((i) => i.quantity > 1 ? `${i.item_name} ×${i.quantity}` : i.item_name).join(", ")}
-            </span>
+            </dd>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </dl>
+    </Section>
   );
 };
 

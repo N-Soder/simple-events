@@ -6,14 +6,12 @@ import {
   CalendarDays,
   Clock,
   Eye,
-  Link2,
   LockKeyhole,
   MapPin,
   Plus,
   Save,
   Shield,
   Trash2,
-  Users,
 } from "lucide-react";
 
 import AddToCalendarButton from "@/components/AddToCalendarButton";
@@ -24,7 +22,8 @@ import CopyButton, { CopyableLink } from "@/components/CopyButton";
 import { DisclosureSection, FormSection, OptionSection, ToggleSection } from "@/components/FormSections";
 import GuestVisibilityField from "@/components/GuestVisibilityField";
 import LocationField from "@/components/LocationField";
-import Logo, { LogoMark } from "@/components/Logo";
+import AppHeader from "@/components/AppHeader";
+import Section from "@/components/Section";
 import MarkdownEditor from "@/components/MarkdownEditor";
 import TimeField from "@/components/TimeField";
 import TimeZoneNote from "@/components/TimeZoneNote";
@@ -44,6 +43,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { adminPath, useAdminToken } from "@/lib/adminToken";
@@ -133,10 +133,24 @@ function goToSection(sectionId: string) {
   section.focus({ preventScroll: true });
 }
 
+const DashboardSkeleton = () => (
+  <main id="main-content" className="min-h-[100dvh] bg-background" aria-busy="true" aria-label="Loading dashboard">
+    <AppHeader measure="working" />
+    <div className="page-working py-10 sm:py-14">
+      <Skeleton className="h-4 w-28" />
+      <Skeleton className="mt-5 h-12 w-4/5" />
+      <Skeleton className="mt-4 h-5 w-2/3" />
+      <Skeleton className="mt-10 h-28 w-full rounded-lg" />
+      <Skeleton className="mt-6 h-72 w-full rounded-lg" />
+    </div>
+  </main>
+);
+
 const AdminPage = () => {
   const { id = "" } = useParams<{ id: string }>();
   const { token, migrating } = useAdminToken(id);
-  if (migrating) return null;
+  // An old link is being rewritten in place; the page it lands on looks like this.
+  if (migrating) return <DashboardSkeleton />;
   // Opening another admin link in this tab can change only the fragment, with
   // no page load. The key starts afresh, so one link never shows another's data.
   return <AdminDashboard key={`${id}#${token}`} id={id} token={token} />;
@@ -404,32 +418,14 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
     }
   };
 
-  if (loading) {
-    return (
-      <main id="main-content" className="min-h-[100dvh] bg-background" aria-busy="true" aria-label="Loading dashboard">
-        <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-          <div className="mb-12">
-            <Logo className="h-7 w-auto" />
-          </div>
-          <div className="max-w-2xl space-y-4">
-            <div className="h-4 w-28 animate-pulse rounded bg-muted" />
-            <div className="h-12 w-4/5 animate-pulse rounded bg-muted" />
-            <div className="h-5 w-2/3 animate-pulse rounded bg-muted" />
-          </div>
-          <div className="mt-10 grid gap-4 sm:grid-cols-3">
-            {[0, 1, 2].map((item) => <div key={item} className="h-28 animate-pulse rounded-xl bg-card" />)}
-          </div>
-        </div>
-      </main>
-    );
-  }
+  if (loading) return <DashboardSkeleton />;
 
   if (!data && loadFailure === "error") {
     return (
-      <main id="main-content" className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
-        <div className="max-w-md text-center" role="alert">
-          <LogoMark className="mx-auto h-11 w-11" />
-          <h1 className="mt-6 text-3xl">We couldn't load your dashboard</h1>
+      <main id="main-content" className="min-h-[100dvh] bg-background">
+        <AppHeader />
+        <div className="page-reading py-16" role="alert">
+          <h1 className="type-title">We couldn't load your dashboard</h1>
           <p className="mt-3 text-muted-foreground">Check your connection and try again.</p>
           <Button className="mt-6" onClick={() => loadData()}>Try again</Button>
         </div>
@@ -439,10 +435,10 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
 
   if (!data) {
     return (
-      <main id="main-content" className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
-        <div className="max-w-md text-center">
-          <LogoMark className="mx-auto h-11 w-11" />
-          <h1 className="mt-6 text-3xl">This admin link doesn't work</h1>
+      <main id="main-content" className="min-h-[100dvh] bg-background">
+        <AppHeader />
+        <div className="page-reading py-16">
+          <h1 className="type-title">This admin link doesn't work</h1>
           <p className="mt-3 text-muted-foreground">
             Check that you copied the whole link, including the private token at the end.
           </p>
@@ -468,45 +464,24 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
 
   return (
     <main id="main-content" className="min-h-[100dvh] bg-background">
-      <header className="border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link
-            to="/"
-            className="flex shrink-0 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          >
-            <Logo className="h-7 w-auto" />
-          </Link>
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex">
-              <Link to="/my-events">My events</Link>
-            </Button>
-            <Button variant="outline" size="sm" asChild className="px-2 sm:px-3">
-              <Link to={`/event/${id}`} aria-label="View guest page">
-                <span className="sm:hidden">Guest page</span>
-                <span className="hidden sm:inline">View guest page</span>
-                <ArrowUpRight className="h-4 w-4" />
-              </Link>
-            </Button>
-          </div>
-        </div>
-      </header>
+      <AppHeader measure="working" showMyEvents guestPageHref={`/event/${id}`} />
 
       {data.event.banner_url && (
-        <div className="mx-auto mt-6 max-w-5xl px-4 sm:px-6">
-          <img src={data.event.banner_url} alt="" className="h-40 w-full rounded-xl object-cover sm:h-56" />
+        <div className="page-working mt-6">
+          <img src={data.event.banner_url} alt="" className="h-40 w-full rounded-lg object-cover sm:h-56" />
         </div>
       )}
 
-      <div className="mx-auto max-w-5xl px-4 pb-20 pt-10 sm:px-6 sm:pt-14">
+      <div className="page-working pb-20 pt-10 sm:pt-14">
         <section aria-labelledby="event-title" className="animate-rise">
           <div className="flex items-center gap-2 text-sm font-medium text-primary">
             <Shield className="h-4 w-4" />
             <span>Host dashboard</span>
           </div>
-          <h1 id="event-title" className="mt-3 max-w-3xl text-4xl leading-[1.05] tracking-tight sm:text-5xl">
+          <h1 id="event-title" className="type-display mt-3 break-words">
             {data.event.name}
           </h1>
-          <div className="mt-5 flex max-w-3xl flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground sm:text-base">
+          <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground sm:text-base">
             <span className="flex items-center gap-2">
               <CalendarDays className="h-4 w-4 text-foreground/70" />
               {formatEventDate(data.event.event_date)}
@@ -528,7 +503,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
 
         <section
           aria-label="Event overview"
-          className="mt-10 grid overflow-hidden rounded-xl border bg-card shadow-sm sm:grid-cols-3"
+          className="mt-10 grid overflow-hidden rounded-lg border bg-card sm:grid-cols-3"
         >
           <div className="p-5 sm:p-6">
             <p className="text-sm text-muted-foreground">Attendance</p>
@@ -579,20 +554,14 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
         </nav>
 
         <div className="mt-6 space-y-6">
-          <section id="sharing" className="scroll-mt-24 overflow-hidden rounded-xl border bg-card shadow-sm">
-            <div className="border-b px-5 py-5 sm:px-7">
-              <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                  <Link2 className="h-5 w-5" />
-                </span>
-                <div>
-                  <h2 className="text-2xl">Share your event</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">Everything guests need is in one link.</p>
-                </div>
-              </div>
-            </div>
-            <div className="grid lg:grid-cols-[1.25fr_0.75fr]">
-              <div className="min-w-0 bg-primary/5 p-5 sm:p-7">
+          <Section
+            variant="boxed"
+            id="sharing"
+            title="Share your event"
+            description="Everything guests need is in one link."
+          >
+            <div className="divide-y divide-border">
+              <div className="min-w-0 pb-6">
                 <p className="text-sm font-medium">Guest link</p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {guestLinkHasPassword
@@ -624,11 +593,8 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
                   />
                 </div>
               </div>
-              <div className="min-w-0 border-t p-5 sm:p-7 lg:border-l lg:border-t-0">
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  <Shield className="h-4 w-4 text-primary" />
-                  Admin link
-                </div>
+              <div className="min-w-0 pt-6">
+                <p className="text-sm font-medium">Admin link</p>
                 <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                   Keep this private. Anyone with it can edit the event and see every RSVP.
                 </p>
@@ -640,41 +606,29 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
                 />
               </div>
             </div>
-          </section>
+          </Section>
 
-          <section id="guests" className="scroll-mt-24 overflow-hidden rounded-xl border bg-card shadow-sm">
-            <div className="flex flex-col gap-3 border-b px-5 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-7">
-              <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary">
-                  <Users className="h-5 w-5" />
-                </span>
-                <div>
-                  <h2 className="text-2xl">Guest responses</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {activeRsvps.length} active {activeRsvps.length === 1 ? "response" : "responses"} · {totalPeople} people
-                  </p>
-                </div>
-              </div>
-              {data.rsvps.length !== activeRsvps.length && (
-                <Badge variant="secondary" className="self-start sm:self-auto">
-                  {data.rsvps.length - activeRsvps.length} cancelled
-                </Badge>
-              )}
-            </div>
+          <Section
+            id="guests"
+            title="Guest responses"
+            description={`${activeRsvps.length} active ${activeRsvps.length === 1 ? "response" : "responses"} · ${totalPeople} people`}
+            action={data.rsvps.length !== activeRsvps.length && (
+              <Badge variant="secondary">{data.rsvps.length - activeRsvps.length} cancelled</Badge>
+            )}
+          >
             {data.rsvps.length === 0 ? (
-              <div className="px-5 py-12 text-center sm:px-7">
-                <Users className="mx-auto h-7 w-7 text-muted-foreground" />
-                <p className="mt-3 font-medium">No responses yet</p>
+              <div>
+                <p className="font-medium">No responses yet</p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Share the guest link when you're ready to invite people.
                 </p>
               </div>
             ) : (
-              <ul>
+              <ul className="divide-y divide-border">
                 {data.rsvps.map((rsvp) => (
                   <li
                     key={rsvp.id}
-                    className={`flex flex-col gap-3 border-t px-5 py-4 first:border-t-0 sm:flex-row sm:items-center sm:justify-between sm:px-7 ${rsvp.cancelled ? "bg-muted/30" : ""}`}
+                    className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <span
@@ -738,7 +692,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
                 ))}
               </ul>
             )}
-          </section>
+          </Section>
 
           {/* The editing sections and their save button share a wrapper so the
               sticky bar lets go once the last one is behind you. */}
@@ -1034,19 +988,12 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
             </AlertDescription>
           </Alert>
 
-          <section
-            aria-labelledby="danger-zone-title"
-            className="rounded-xl border border-destructive/30 bg-card p-5 sm:p-7"
-          >
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 id="danger-zone-title" className="font-sans text-base font-medium text-destructive">
-                  Delete event
-                </h2>
-                <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                  Permanently delete the event, RSVPs, bring list and banner image. This cannot be undone.
-                </p>
-              </div>
+          <Section
+            variant="danger"
+            titleId="danger-zone-title"
+            title="Delete event"
+            description="Permanently delete the event, RSVPs, bring list and banner image. This cannot be undone."
+            action={
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button variant="destructive" disabled={deleting}>
@@ -1073,8 +1020,8 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
-            </div>
-          </section>
+            }
+          />
         </div>
       </div>
 

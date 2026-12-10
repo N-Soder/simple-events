@@ -137,11 +137,6 @@
     @apply font-sans text-xs font-semibold uppercase tracking-[0.16em] text-primary;
   }
 
-  .surface-panel {
-    @apply rounded-lg border border-border/80 bg-card/90;
-    box-shadow: 0 1.25rem 3rem -2.5rem hsl(var(--foreground) / 0.24);
-  }
-
   .field-error {
     @apply mt-1.5 text-sm text-destructive;
   }

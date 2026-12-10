@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, CalendarDays, Laptop, Shield, Trash2, Users } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
+import Section from "@/components/Section";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,75 +41,76 @@ const MyEventsPage = () => {
   return (
     <main id="main-content" className="page-texture min-h-[100dvh] bg-background">
       <AppHeader showCreate />
-      <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
-        <header className="mb-9 max-w-2xl">
+      <div className="page-reading py-10 sm:py-14">
+        <header className="mb-9">
           <p className="eyebrow">Saved on this device</p>
-          <h1 className="mt-3 text-4xl tracking-[-0.025em] sm:text-5xl">Your events</h1>
+          <h1 className="type-title mt-3">Your events</h1>
           <p className="mt-3 text-lg leading-8 text-muted-foreground">
             The guest and admin links for events you created in this browser.
           </p>
         </header>
 
         {events.length === 0 ? (
-          <div className="surface-panel px-5 py-12 text-center sm:px-10">
-              <p className="font-serif text-3xl">Nothing saved here yet.</p>
-              <div className="mx-auto mt-3 max-w-lg">
-                <p className="text-sm leading-6 text-muted-foreground">
-                  Events you create are listed here. If you created one in a different browser
-                  or cleared your browsing data, you'll need the admin link you saved at the time.
-                </p>
-              </div>
-              <Button asChild className="mt-6">
-                <Link to="/create">Create an event <ArrowRight /></Link>
-              </Button>
-          </div>
+          <Section
+            variant="boxed"
+            title="Nothing saved here yet"
+            description="Events you create are listed here. If you created one in a different browser or cleared your browsing data, you'll need the admin link you saved at the time."
+          >
+            <Button asChild>
+              <Link to="/create">Create an event <ArrowRight /></Link>
+            </Button>
+          </Section>
         ) : (
           <div className="space-y-5">
             {events.map((event) => (
-              <article key={event.id} className={`surface-panel overflow-hidden ${isPast(event.event_date) ? "opacity-75" : ""}`}>
-                <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-5 sm:px-6">
-                    <div className="min-w-0">
-                      <h2 className="break-words text-2xl">{event.name}</h2>
-                      <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-                        <CalendarDays className="h-4 w-4 shrink-0" />
-                        {formatEventDate(event.event_date)}
-                        {isPast(event.event_date) && " · past"}
-                      </p>
-                    </div>
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="shrink-0 text-muted-foreground"
-                          title="Remove from this list"
-                          aria-label={`Remove ${event.name} from this list`}
+              <Section
+                key={event.id}
+                variant="boxed"
+                className={isPast(event.event_date) ? "opacity-75" : undefined}
+                title={<span className="break-words">{event.name}</span>}
+                description={
+                  <span className="flex items-center gap-1.5">
+                    <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {formatEventDate(event.event_date)}
+                    {isPast(event.event_date) && " · past"}
+                  </span>
+                }
+                action={
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="shrink-0 text-muted-foreground"
+                        title="Remove from this list"
+                        aria-label={`Remove ${event.name} from this list`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Remove "{event.name}" from this list?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          This only forgets the event on this device. The event itself, its RSVPs
+                          and its links all keep working. If you haven't saved the admin link
+                          elsewhere, you won't be able to get back to it.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                          onClick={() => handleForget(event.id)}
+                          className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Remove "{event.name}" from this list?</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            This only forgets the event on this device. The event itself, its RSVPs
-                            and its links all keep working. If you haven't saved the admin link
-                            elsewhere, you won't be able to get back to it.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction
-                            onClick={() => handleForget(event.id)}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                          >
-                            Remove from list
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
-                </div>
-                <div className="grid gap-5 px-5 py-5 sm:grid-cols-2 sm:px-6">
+                          Remove from list
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                }
+              >
+                <div className="grid gap-5 sm:grid-cols-2">
                   <div className="min-w-0">
                     <p className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
                       <Users className="h-4 w-4" />
@@ -135,7 +137,7 @@ const MyEventsPage = () => {
                     <Link to={adminPath(event.id, event.admin_token)}>Open dashboard <ArrowRight /></Link>
                   </Button>
                 </div>
-              </article>
+              </Section>
             ))}
           </div>
         )}

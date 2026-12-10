@@ -30,7 +30,7 @@ const LandingPage = () => {
 
   return (
     <main id="main-content" className="page-texture flex min-h-[100dvh] flex-col bg-background">
-      <AppHeader showMyEvents={savedCount > 0} showGitHub />
+      <AppHeader showMyEvents={savedCount > 0} showGitHub measure="wide" />
 
       <section className="mx-auto w-full max-w-6xl flex-1 animate-rise px-4 pb-16 pt-14 text-center sm:px-6 sm:pb-20 sm:pt-24">
         <a
@@ -45,7 +45,7 @@ const LandingPage = () => {
           </span>
         </a>
 
-        <h1 id="landing-question" className="mx-auto mt-6 max-w-[13ch] text-[clamp(2.25rem,12vw,3rem)] leading-none tracking-[-0.03em] sm:text-6xl lg:text-7xl">
+        <h1 id="landing-question" className="type-display mx-auto mt-6 max-w-[13ch]">
           What are you planning?
         </h1>
         <p className="mx-auto mt-6 max-w-[34ch] text-lg leading-8 text-muted-foreground sm:text-xl">

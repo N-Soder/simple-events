@@ -1,6 +1,7 @@
 import { useLocation, useSearchParams, Link as RouterLink } from "react-router-dom";
-import { ArrowRight, Check, ExternalLink, Laptop, LockKeyhole, Send, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, ExternalLink, Laptop, LockKeyhole, ShieldCheck } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
+import Section from "@/components/Section";
 import { Button } from "@/components/ui/button";
 import { CopyableLink } from "@/components/CopyButton";
 import { adminPath, useAdminToken } from "@/lib/adminToken";
@@ -17,9 +18,10 @@ const EventCreated = () => {
 
   if (!eventId || !adminToken) {
     return (
-      <main id="main-content" className="page-texture flex min-h-[100dvh] items-center justify-center px-4">
-        <div className="max-w-sm text-center">
-          <h1 className="text-3xl">This link is incomplete</h1>
+      <main id="main-content" className="page-texture min-h-[100dvh] bg-background">
+        <AppHeader />
+        <div className="page-reading py-16">
+          <h1 className="type-title">This link is incomplete</h1>
           <p className="mt-3 text-muted-foreground">Return home to create a new event.</p>
           <Button asChild className="mt-6"><RouterLink to="/">Return home</RouterLink></Button>
         </div>
@@ -40,18 +42,18 @@ const EventCreated = () => {
   return (
     <main id="main-content" className="page-texture min-h-[100dvh] bg-background">
       <AppHeader />
-      <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
-        <header className="max-w-2xl animate-rise">
+      <div className="page-reading py-12 sm:py-16">
+        <header className="animate-rise">
           <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground">
             <Check className="h-5 w-5" aria-hidden="true" />
           </span>
           <p className="eyebrow mt-6">Event created</p>
-          <h1 className="mt-3 text-4xl leading-tight tracking-[-0.025em] sm:text-5xl">Your event is ready to share.</h1>
-          <p className="mt-4 max-w-xl text-lg leading-8 text-muted-foreground">
+          <h1 className="type-title mt-3">Your event is ready to share.</h1>
+          <p className="mt-4 text-lg leading-8 text-muted-foreground">
             Send the guest link now. Save the private admin link somewhere you trust before leaving this page.
           </p>
           {email && (
-            <p role="status" className="mt-5 max-w-xl rounded-md border border-border bg-muted/45 px-4 py-3 text-sm leading-6">
+            <p role="status" className="mt-5 rounded-md border border-border bg-muted/45 px-4 py-3 text-sm leading-6">
               {email.status === "sent"
                 ? <>We’ve emailed these links to <span className="font-medium">{email.address}</span>.</>
                 : "We couldn’t send the email. Copy the links below instead."}
@@ -60,40 +62,24 @@ const EventCreated = () => {
         </header>
 
         <div className="mt-10 space-y-5">
-          <section className="surface-panel overflow-hidden" aria-labelledby="guest-link-heading">
-            <div className="grid gap-6 p-5 sm:grid-cols-[1fr_auto] sm:items-start sm:p-7">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2.5">
-                  <Send className="h-5 w-5 text-primary" aria-hidden="true" />
-                  <h2 id="guest-link-heading" className="font-sans text-lg font-semibold">Guest link</h2>
-                </div>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">{guestDescription}</p>
-                <CopyableLink value={guestLink} successMessage="Guest link copied" label="Copy guest link" className="mt-4" />
-              </div>
-              <Button asChild variant="outline" className="sm:mt-9">
-                <RouterLink to={`/event/${eventId}`} target="_blank" rel="noopener noreferrer">Preview <ExternalLink aria-hidden="true" /></RouterLink>
-              </Button>
-            </div>
-          </section>
+          <Section variant="boxed" titleId="guest-link-heading" title="Guest link" description={guestDescription}>
+            <CopyableLink value={guestLink} successMessage="Guest link copied" label="Copy guest link" />
+            <Button asChild variant="outline" className="mt-4">
+              <RouterLink to={`/event/${eventId}`} target="_blank" rel="noopener noreferrer">Preview <ExternalLink aria-hidden="true" /></RouterLink>
+            </Button>
+          </Section>
 
-          <section className="overflow-hidden rounded-lg border border-primary/35 bg-primary/[0.055]" aria-labelledby="admin-link-heading">
-            <div className="grid gap-5 p-5 sm:grid-cols-[auto_1fr] sm:p-7">
-              <span className="flex h-11 w-11 items-center justify-center rounded-md bg-primary/10 text-primary">
-                <LockKeyhole className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="eyebrow">Keep this private</p>
-                <h2 id="admin-link-heading" className="mt-1 font-sans text-lg font-semibold">Your admin link</h2>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  Anyone with this link can edit the event and see every RSVP. There is no account recovery if you lose it.
-                </p>
-                <CopyableLink value={adminLink} successMessage="Admin link copied" label="Copy admin link" className="mt-4" />
-                <Button asChild className="mt-4 w-full sm:w-auto">
-                  <RouterLink to={adminPath(eventId, adminToken)}>Open event dashboard <ArrowRight aria-hidden="true" /></RouterLink>
-                </Button>
-              </div>
-            </div>
-          </section>
+          <Section
+            variant="boxed"
+            titleId="admin-link-heading"
+            title={<span className="flex items-center gap-2"><LockKeyhole className="h-4 w-4" aria-hidden="true" />Your admin link</span>}
+            description="Keep this private. Anyone with this link can edit the event and see every RSVP. There is no account recovery if you lose it."
+          >
+            <CopyableLink value={adminLink} successMessage="Admin link copied" label="Copy admin link" />
+            <Button asChild className="mt-4 w-full sm:w-auto">
+              <RouterLink to={adminPath(eventId, adminToken)}>Open event dashboard <ArrowRight aria-hidden="true" /></RouterLink>
+            </Button>
+          </Section>
         </div>
 
         <div className="mt-6 grid gap-4 text-sm text-muted-foreground sm:grid-cols-2">

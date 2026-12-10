@@ -205,18 +205,15 @@ const Index = () => {
 
   return (
     <main id="main-content" className="page-texture min-h-[100dvh] bg-background">
-      <AppHeader backTo="/" backLabel="Home" showMyEvents />
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-16 lg:py-16">
-        <header className="lg:sticky lg:top-10 lg:self-start">
+      <AppHeader backTo="/" backLabel="Home" showMyEvents measure="working" />
+      <div className="page-working py-10 sm:py-14">
+        <header className="mb-8">
           <p className="eyebrow">New event</p>
-          <h1 className="mt-4 text-4xl leading-tight tracking-[-0.025em] sm:text-5xl">Start with the plan.</h1>
+          <h1 className="type-title mt-4">Start with the plan.</h1>
           <p className="mt-4 leading-7 text-muted-foreground">
             Enter the main details, then add a banner photo, privacy settings, and other useful extras.
+            You’ll get one guest link to share and one private link for managing replies.
           </p>
-          <div className="mt-8 hidden border-t border-border pt-5 text-sm text-muted-foreground lg:block">
-            <p className="font-medium text-foreground">What happens next</p>
-            <p className="mt-2 leading-6">You’ll get one guest link to share and one private link for managing replies.</p>
-          </div>
         </header>
 
         <form onSubmit={handleSubmit(onSubmit, handleInvalid)} className="min-w-0 space-y-5 pb-24 sm:pb-0" noValidate>

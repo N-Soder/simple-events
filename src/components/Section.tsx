@@ -28,6 +28,11 @@ interface SectionProps {
   action?: ReactNode;
   variant?: SectionVariant;
   /**
+   * 1 when the section is the whole page, such as the password form, so its
+   * heading is the page title; otherwise every section is an h2.
+   */
+  headingLevel?: 1 | 2;
+  /**
    * Folds the body away behind the heading until it is wanted. The section is
    * still in play while closed; only its controls are out of the way.
    */
@@ -49,6 +54,7 @@ const Section = ({
   description,
   action,
   variant = "plain",
+  headingLevel = 2,
   collapsible,
   className,
   children,
@@ -58,16 +64,21 @@ const Section = ({
   const descriptionId = `${headingId}-description`;
 
   const descriptionLine = description ? (
-    <p id={descriptionId} className="type-support mt-1 text-muted-foreground">{description}</p>
+    <p id={descriptionId} className={cn("type-support text-muted-foreground", headingLevel === 1 ? "mt-2" : "mt-1")}>{description}</p>
   ) : null;
 
+  const Heading = headingLevel === 1 ? "h1" : "h2";
+  const headingClass = headingLevel === 1 ? "type-title" : "type-section";
+  // A plain section's body belongs to its heading, so it sits closer than a
+  // boxed form's fields do.
+  const bodyClass = variant === "plain" ? "mt-4" : "mt-6";
   const sectionClass = cn(VARIANT[variant], id && "scroll-mt-24", className);
 
   if (collapsible) {
     return (
       <section id={id} className={sectionClass} aria-labelledby={headingId}>
         <Collapsible open={collapsible.open} onOpenChange={collapsible.onOpenChange}>
-          <h2 id={headingId} className="type-section">
+          <Heading id={headingId} className={headingClass}>
             <CollapsibleTrigger asChild>
               <button
                 type="button"
@@ -84,10 +95,10 @@ const Section = ({
                 />
               </button>
             </CollapsibleTrigger>
-          </h2>
+          </Heading>
           {descriptionLine}
           <CollapsibleContent>
-            <div className="mt-6">{children}</div>
+            <div className={bodyClass}>{children}</div>
           </CollapsibleContent>
         </Collapsible>
       </section>
@@ -96,14 +107,14 @@ const Section = ({
 
   return (
     <section id={id} className={sectionClass} aria-labelledby={headingId}>
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <h2 id={headingId} className="type-section">{title}</h2>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-[1_1_12rem]">
+          <Heading id={headingId} className={headingClass}>{title}</Heading>
           {descriptionLine}
         </div>
         {action && <div className="flex shrink-0 items-center pt-0.5">{action}</div>}
       </div>
-      {children && <div className="mt-6">{children}</div>}
+      {children && <div className={bodyClass}>{children}</div>}
     </section>
   );
 };
