@@ -16,6 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { CopyableLink } from "@/components/CopyButton";
+import { usePageTitle, withSiteName } from "@/hooks/use-page-title";
 import { adminPath } from "@/lib/adminToken";
 import { formatEventDate } from "@/lib/eventDate";
 import { adminLinkFor, getMyEvents, removeMyEvent, StoredEvent } from "@/lib/myEvents";
@@ -27,6 +28,7 @@ function isPast(date: string, now = new Date()): boolean {
 
 const MyEventsPage = () => {
   const [events, setEvents] = useState<StoredEvent[]>(() => getMyEvents());
+  usePageTitle(withSiteName("Your events"));
 
   const handleForget = (id: string) => {
     removeMyEvent(id);

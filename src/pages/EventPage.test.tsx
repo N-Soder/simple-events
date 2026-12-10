@@ -102,6 +102,7 @@ describe("EventPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open event" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Park picnic" })).toBeInTheDocument();
     expect(localStorage.getItem("event_access_picnic")).toBe("tok");
+    expect(document.title).toBe("Park picnic");
   });
 
   it("says how long to wait, not that the password is wrong, after too many guesses", async () => {

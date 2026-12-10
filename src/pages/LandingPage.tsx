@@ -5,6 +5,7 @@ import AppHeader from "@/components/AppHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useEmailConfig } from "@/hooks/use-email-config";
+import { SITE_NAME, usePageTitle } from "@/hooks/use-page-title";
 import { REPO_URL } from "@/lib/links";
 import { getMyEvents } from "@/lib/myEvents";
 
@@ -21,6 +22,7 @@ const LandingPage = () => {
   const [name, setName] = useState("");
   const [savedCount] = useState(() => getMyEvents().length);
   const { emailEnabled } = useEmailConfig();
+  usePageTitle(SITE_NAME);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();

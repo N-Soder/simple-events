@@ -5,6 +5,7 @@ import Section from "@/components/Section";
 import { Button } from "@/components/ui/button";
 import { CopyableLink } from "@/components/CopyButton";
 import { adminPath, useAdminToken } from "@/lib/adminToken";
+import { usePageTitle, withSiteName } from "@/hooks/use-page-title";
 import { emailNoticeFor } from "@/lib/email";
 
 const EventCreated = () => {
@@ -15,6 +16,7 @@ const EventCreated = () => {
   const { password, embed } = (useLocation().state ?? {}) as { password?: string; embed?: boolean };
   // Held in memory by CreateEvent, so it is gone after a reload.
   const email = eventId ? emailNoticeFor(eventId) : null;
+  usePageTitle(withSiteName("Event created"));
 
   if (!eventId || !adminToken) {
     return (

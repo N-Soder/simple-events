@@ -46,6 +46,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
+import { usePageTitle, withSiteName } from "@/hooks/use-page-title";
 import { adminPath, useAdminToken } from "@/lib/adminToken";
 import {
   adminAddBringItem,
@@ -125,18 +126,21 @@ function goToSection(sectionId: string) {
   section.focus({ preventScroll: true });
 }
 
-const DashboardSkeleton = () => (
-  <main id="main-content" className="min-h-[100dvh] bg-background" aria-busy="true" aria-label="Loading dashboard">
-    <AppHeader measure="working" />
-    <div className="page-working py-10 sm:py-14">
-      <Skeleton className="h-4 w-28" />
-      <Skeleton className="mt-5 h-12 w-4/5" />
-      <Skeleton className="mt-4 h-5 w-2/3" />
-      <Skeleton className="mt-10 h-28 w-full rounded-lg" />
-      <Skeleton className="mt-6 h-72 w-full rounded-lg" />
-    </div>
-  </main>
-);
+const DashboardSkeleton = () => {
+  usePageTitle(withSiteName("Dashboard"));
+  return (
+    <main id="main-content" className="min-h-[100dvh] bg-background" aria-busy="true" aria-label="Loading dashboard">
+      <AppHeader measure="working" />
+      <div className="page-working py-10 sm:py-14">
+        <Skeleton className="h-4 w-28" />
+        <Skeleton className="mt-5 h-12 w-4/5" />
+        <Skeleton className="mt-4 h-5 w-2/3" />
+        <Skeleton className="mt-10 h-28 w-full rounded-lg" />
+        <Skeleton className="mt-6 h-72 w-full rounded-lg" />
+      </div>
+    </main>
+  );
+};
 
 const AdminPage = () => {
   const { id = "" } = useParams<{ id: string }>();
@@ -184,6 +188,8 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
   const [deletingRsvpId, setDeletingRsvpId] = useState<string | null>(null);
   const [deletingItemId, setDeletingItemId] = useState<string | null>(null);
   const [accessOpen, setAccessOpen] = useState(false);
+  // "Dashboard" keeps the host's tab apart from the guest page open beside it.
+  usePageTitle(data ? `${data.event.name} · Dashboard` : withSiteName("Dashboard"));
 
   /**
    * Fetch the dashboard. The first load fills the form from the server; later

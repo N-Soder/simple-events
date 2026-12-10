@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { usePageTitle } from "@/hooks/use-page-title";
 import { getEvent, submitRsvp, getRsvpByManageCode, updateRsvp, verifyPassword, ApiError, ReservedItem } from "@/lib/api";
 import { formatEventDate } from "@/lib/eventDate";
 import { formatTimeRange, prefers12Hour } from "@/lib/time";
@@ -103,6 +104,8 @@ const EventPage = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [needsPassword, setNeedsPassword] = useState<boolean | null>(null);
+  // The bare event name, the same title the server writes into a guest link.
+  usePageTitle(data?.event.name);
 
   // RSVP form
   const [guestName, setGuestName] = useState("");

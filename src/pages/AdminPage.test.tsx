@@ -108,6 +108,7 @@ describe("AdminPage", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" })).toBeInTheDocument();
     expect(screen.getByText("Host dashboard")).toBeInTheDocument();
+    expect(document.title).toBe("Midsummer garden dinner · Dashboard");
     expect(screen.getByText("3 people coming")).toBeInTheDocument();
     expect(screen.getAllByText(/1 kid\b/).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "View guest page" })[0]).toHaveAttribute(

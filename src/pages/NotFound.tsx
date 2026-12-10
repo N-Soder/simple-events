@@ -2,10 +2,12 @@ import { useLocation, Link } from "react-router-dom";
 import { ArrowLeft, CalendarX } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
 import { Button } from "@/components/ui/button";
+import { usePageTitle, withSiteName } from "@/hooks/use-page-title";
 
 const NotFound = () => {
   const location = useLocation();
   const isEventNotFound = (location.state as { type?: string } | null)?.type === "event";
+  usePageTitle(withSiteName(isEventNotFound ? "Event unavailable" : "Page not found"));
 
   return (
     <main id="main-content" className="page-texture min-h-[100dvh] bg-background">

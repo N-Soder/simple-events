@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
+import { usePageTitle, withSiteName } from "@/hooks/use-page-title";
 import { adminTokenHash } from "@/lib/adminToken";
 import { createEvent, uploadBanner } from "@/lib/api";
 import MarkdownEditor from "@/components/MarkdownEditor";
@@ -53,6 +54,7 @@ type FormData = z.infer<typeof schema>;
 const Index = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  usePageTitle(withSiteName("New event"));
   const [requirePassword, setRequirePassword] = useState(false);
   const [embedPassword, setEmbedPassword] = useState(true);
   const [bringListEnabled, setBringListEnabled] = useState(false);
