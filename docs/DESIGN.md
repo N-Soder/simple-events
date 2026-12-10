@@ -41,21 +41,21 @@ through Tailwind semantic names. **Never hardcode a hex in a component**. Use
 
 | Token | Light | Role |
 | --- | --- | --- |
-| `background` | `40 33% 98%` | Warm cream page base, not white |
+| `background` | `40 10% 99%` | Near-white neutral page base |
 | `foreground` | `220 20% 14%` | Near-black ink, slightly blue |
-| `primary` | `150 45% 38%` | Brand green. Actions and affirmatives |
+| `primary` | `150 45% 34%` | Brand green. Actions and affirmatives |
 | `secondary` / `muted` | `40 30% 94%` / `40 20% 95%` | Warm neutral fills |
 | `accent` | `30 60% 94%` | Warm highlight wash |
 | `destructive` | `0 72% 51%` | Deletion and errors only |
-| `border` / `input` | `40 15% 89%` | Hairlines |
+| `border` | `40 15% 89%` | Decorative hairlines and card edges |
+| `input` | `40 15% 55%` | Form-control edges, dark enough to see (3:1) |
+| `muted-foreground` | `220 10% 44%` | Secondary text |
 
 Green carries meaning: it marks the primary action, an affirmative state
 (going, claimed, confirmed), and the host. It is not decoration. A page with
 green in six unrelated places has lost the signal.
 
-Dark tokens exist and are maintained, but no dark-specific design work has been
-done. Using semantic tokens keeps pages functional in dark by default; treat
-dark as *supported*, not *designed*.
+The app is light only, by owner decision (10 December 2026): there are no dark tokens and the page declares `color-scheme: light`.
 
 ### Type
 
@@ -231,7 +231,7 @@ Why things are the way they are, so they don't get undone by accident.
 | Optional creation settings use progressive disclosure | Most hosts only need a name and date. Keeping photo, privacy, password and bring-list controls in one clearly labelled section preserves capability without making the default path feel like a form builder. |
 | Preset banners and uploads share one event-photo area | They are two ways to make the same choice. Presenting them together avoids competing visual sections and keeps the merged preset gallery intact. |
 | Headline serif, everything else sans | Existing brand pairing, retained deliberately. |
-| No dark-mode design work | Explicitly out of scope; semantic tokens keep it functional without it being designed. |
+| Light only | Owner decision, 10 December 2026: no dark tokens, `color-scheme: light`. |
 | Placeholder stock photography rejected | A live product is not a comp. No image beats a `picsum.photos` filler. |
 | Banners are resized in the browser, not on upload | The band is 224–288 px tall, so storing a 4032 px original pays R2 for pixels nobody sees and makes guests download them on a phone. Doing it at pick time rather than at submit also means a host is never told their photo is too big after filling in the whole form. |
 | Crop frame fixed at 2:1, and the copy says the edges can be trimmed | The banner band ranges from about 1.7:1 on a phone to over 5:1 on a wide desktop, so no crop is faithful everywhere. Promising WYSIWYG would be the lie; giving the host control of the *subject* is the real need. 2:1 also suits the link-preview card. |
