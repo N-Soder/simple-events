@@ -1,51 +1,33 @@
-import { ChevronDown } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import Section from "@/components/Section";
 import { Switch } from "@/components/ui/switch";
 
 /**
- * The numbered sections that make up the event form.
+ * The sections that make up the event form.
  *
  * Creating an event and editing one later are the same job at different moments,
  * so both pages are built from these three shells: a plain section for the parts
  * every event needs, a toggled one for the parts that only exist if the host
  * wants them, and a disclosure for settings worth keeping out of the way. Sharing
- * the shells is what keeps the two pages recognisable as the same form.
+ * the shells is what keeps the two pages recognisable as the same form. Each is
+ * a boxed `Section`, because each is a form the host fills in.
  */
-
-const HEADER = "flex items-center gap-3 px-5 py-5 sm:px-7";
-const NUMBER = "font-serif text-2xl text-primary/70";
-const CHIP = "flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground";
-const BODY = "border-t border-border px-5 py-6 sm:px-7 sm:py-8";
 
 interface SectionProps {
   /** Id of the section heading, so the panel is labelled by it. */
   id: string;
   /** Anchor for in-page navigation, when a page links to its sections. */
   anchor?: string;
-  number: string;
-  icon: LucideIcon;
   title: string;
   description: string;
   children: React.ReactNode;
 }
 
-const panelClass = (anchor?: string) =>
-  `surface-panel overflow-hidden${anchor ? " scroll-mt-24" : ""}`;
-
 /** A section that is always open, for details the event can't do without. */
-export const FormSection = ({ id, anchor, number, icon: Icon, title, description, children }: SectionProps) => (
-  <section id={anchor} className={panelClass(anchor)} aria-labelledby={id}>
-    <div className={HEADER}>
-      <span className={NUMBER} aria-hidden="true">{number}</span>
-      <span className={CHIP}><Icon className="h-4 w-4" aria-hidden="true" /></span>
-      <div className="min-w-0 flex-1">
-        <h2 id={id} className="font-sans text-base font-semibold">{title}</h2>
-        <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
-      </div>
-    </div>
-    <div className={BODY}>{children}</div>
-  </section>
+export const FormSection = ({ id, anchor, title, description, children }: SectionProps) => (
+  <Section variant="boxed" id={anchor} titleId={id} title={title} description={description}>
+    {children}
+  </Section>
 );
 
 interface ToggleSectionProps extends SectionProps {
@@ -64,8 +46,6 @@ interface ToggleSectionProps extends SectionProps {
 export const ToggleSection = ({
   id,
   anchor,
-  number,
-  icon: Icon,
   title,
   description,
   switchId,
@@ -74,23 +54,16 @@ export const ToggleSection = ({
   onEnabledChange,
   children,
 }: ToggleSectionProps) => (
-  <section id={anchor} className={panelClass(anchor)} aria-labelledby={id}>
-    <div className={HEADER}>
-      <span className={NUMBER} aria-hidden="true">{number}</span>
-      <span className={CHIP}><Icon className="h-4 w-4" aria-hidden="true" /></span>
-      <div className="min-w-0 flex-1">
-        <h2 id={id} className="font-sans text-base font-semibold">{title}</h2>
-        <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
-      </div>
-      <Switch
-        id={switchId}
-        aria-label={switchLabel}
-        checked={enabled}
-        onCheckedChange={onEnabledChange}
-      />
-    </div>
-    {enabled && <div className={BODY}>{children}</div>}
-  </section>
+  <Section
+    variant="boxed"
+    id={anchor}
+    titleId={id}
+    title={title}
+    description={description}
+    action={<Switch id={switchId} aria-label={switchLabel} checked={enabled} onCheckedChange={onEnabledChange} />}
+  >
+    {enabled && children}
+  </Section>
 );
 
 interface DisclosureSectionProps extends SectionProps {
@@ -99,44 +72,17 @@ interface DisclosureSectionProps extends SectionProps {
 }
 
 /** A section that is always in play but folded away until it's wanted. */
-export const DisclosureSection = ({
-  id,
-  anchor,
-  number,
-  icon: Icon,
-  title,
-  description,
-  open,
-  onOpenChange,
-  children,
-}: DisclosureSectionProps) => (
-  <section id={anchor} className={panelClass(anchor)} aria-labelledby={id}>
-    <h2 id={id} className="sr-only">{title}</h2>
-    <Collapsible open={open} onOpenChange={onOpenChange}>
-      <CollapsibleTrigger asChild>
-        <button
-          type="button"
-          aria-labelledby={id}
-          aria-describedby={`${id}-description`}
-          className={`${HEADER} w-full text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
-        >
-          <span className={NUMBER} aria-hidden="true">{number}</span>
-          <span className={CHIP}><Icon className="h-4 w-4" aria-hidden="true" /></span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-medium">{title}</span>
-            <span id={`${id}-description`} className="mt-0.5 block text-sm text-muted-foreground">{description}</span>
-          </span>
-          <ChevronDown
-            className={`h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-200 ${open ? "rotate-180" : ""}`}
-            aria-hidden="true"
-          />
-        </button>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className={BODY}>{children}</div>
-      </CollapsibleContent>
-    </Collapsible>
-  </section>
+export const DisclosureSection = ({ id, anchor, title, description, open, onOpenChange, children }: DisclosureSectionProps) => (
+  <Section
+    variant="boxed"
+    id={anchor}
+    titleId={id}
+    title={title}
+    description={description}
+    collapsible={{ open, onOpenChange }}
+  >
+    {children}
+  </Section>
 );
 
 interface OptionSectionProps {

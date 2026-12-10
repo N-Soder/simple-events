@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { CalendarDays, Clock, Eye, Image, LockKeyhole, Plus, ShieldCheck, UtensilsCrossed, X } from "lucide-react";
+import { CalendarDays, Clock, Eye, LockKeyhole, Plus, X } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -222,8 +222,6 @@ const Index = () => {
         <form onSubmit={handleSubmit(onSubmit, handleInvalid)} className="min-w-0 space-y-5 pb-24 sm:pb-0" noValidate>
           <FormSection
             id="details-heading"
-            number="01"
-            icon={CalendarDays}
             title="Event details"
             description="Only the event name and date are required."
           >
@@ -284,8 +282,6 @@ const Index = () => {
 
           <ToggleSection
             id="banner-heading"
-            number="02"
-            icon={Image}
             title="Event banner"
             description="Add a wide photo to the top of the guest page."
             switchId="banner-enabled"
@@ -298,8 +294,6 @@ const Index = () => {
 
           <ToggleSection
             id="bring-list-heading"
-            number="03"
-            icon={UtensilsCrossed}
             title="Bring list"
             description="Coordinate food, drinks, or anything else guests can contribute."
             switchId="bring-list"
@@ -343,8 +337,6 @@ const Index = () => {
 
           <DisclosureSection
             id="access-heading"
-            number="04"
-            icon={ShieldCheck}
             title="Access & privacy"
             description="Control passwords and what guests can see about other replies."
             open={accessOpen}

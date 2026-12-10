@@ -6,17 +6,14 @@ import {
   CalendarDays,
   Clock,
   Eye,
-  Image,
   Link2,
   LockKeyhole,
   MapPin,
   Plus,
   Save,
   Shield,
-  ShieldCheck,
   Trash2,
   Users,
-  UtensilsCrossed,
 } from "lucide-react";
 
 import AddToCalendarButton from "@/components/AddToCalendarButton";
@@ -749,8 +746,6 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
             <FormSection
               id="admin-details-heading"
               anchor="event-details"
-              number="01"
-              icon={CalendarDays}
               title="Event details"
               description="Only the event name and date are required."
             >
@@ -833,8 +828,6 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
             <ToggleSection
               id="admin-banner-heading"
               anchor="event-banner"
-              number="02"
-              icon={Image}
               title="Event banner"
               description="Add a wide photo to the top of the guest page."
               switchId="admin-banner-enabled"
@@ -848,8 +841,6 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
             <ToggleSection
               id="admin-bring-list-heading"
               anchor="bring-list"
-              number="03"
-              icon={UtensilsCrossed}
               title="Bring list"
               description="Coordinate food, drinks, or anything else guests can contribute."
               switchId="admin-bring-list-enabled"
@@ -963,8 +954,6 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
             <DisclosureSection
               id="admin-access-heading"
               anchor="access"
-              number="04"
-              icon={ShieldCheck}
               title="Access & privacy"
               description="Control passwords and what guests can see about other replies."
               open={accessOpen}
