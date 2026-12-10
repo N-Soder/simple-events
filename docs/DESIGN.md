@@ -62,22 +62,37 @@ The app is light only, by owner decision (10 December 2026): there are no dark t
 Loaded in `src/index.css`, mapped in `tailwind.config.ts` so `font-sans` and
 `font-serif` resolve to the brand stack.
 
-- **DM Serif Display**: all headings, via a global `h1` to `h6` rule. Display face
-  for titles and numbers. **Single weight (400).**
-- **DM Sans**: body, labels, buttons, UI text. Weights 400/500/700.
+- **DM Serif Display**: names and page titles only (owner decision, 10
+  December 2026). **Single weight (400).**
+- **DM Sans**: everything else, section headings included. Weights
+  400/500/600/700.
 
-Two rules that follow from the single weight:
+Sizes come from five named roles, defined once in `src/index.css`. Use the
+class, not a raw `text-*` size:
 
-1. **Never put `font-bold` or `font-semibold` on a heading.** There is no bold
+| Role | Class | Face, size | Used for |
+| --- | --- | --- | --- |
+| display | `type-display` | Serif, 36 to 56px via `clamp()` | The event name on the guest page and dashboard; the landing question |
+| title | `type-title` | Serif, 28px, 36px from `sm` | The one `h1` on every other page |
+| section | `type-section` | Sans 600, 18px | Every `h2` inside a page |
+| body | `type-body` | Sans 400, 16px | Paragraphs, list rows, inputs |
+| support | `type-support` | Sans 400, 14px | Help text, metadata, secondary rows |
+
+Two rules that follow:
+
+1. **Never put `font-bold` or `font-semibold` on serif text.** There is no bold
    cut, so the browser synthesises one: smeared, uneven strokes. Size and
    colour create hierarchy instead.
-2. **Non-heading text that should read as UI** (feature titles, field labels)
-   needs an explicit `font-sans`, or the global rule will make it serif.
+2. **`display` is the only fluid size.** `clamp()` is what stops a long event
+   name or the landing question making the page wider than a phone.
 
 ### Space, radius, motion
 
-- Radius scales from `--radius: 0.75rem`. Use `rounded-lg/md/sm`; reach for
-  `rounded-xl`/`2xl` only on large surfaces.
+- **Radius:** `rounded-lg` (12px) for sections and dialogs, `rounded-md`
+  (10px) for controls, `rounded-full` for badges and switches. No
+  `rounded-xl` and no arbitrary radii.
+- **Shadow:** none on sections. One level, for things that float: menus,
+  dialogs, toasts and the sticky action bar.
 - Prefer whitespace over borders and cards. A hairline `border-t` separating
   rows usually beats wrapping each row in a card.
 - Motion is restrained and always motivated: entrance, feedback, or state
@@ -131,6 +146,26 @@ advanced it is.
   errors, warnings or neutral notices, and never to manufacture enthusiasm.
   No "Oops!", no emoji in UI chrome.
 - Buttons are verbs: *Create event*, *Copy link*, *Claim it*.
+- Error toasts are titled with what failed, never "Error": *Couldn't save your
+  changes*, *Couldn't add that item*. The server's message is the description.
+- An ellipsis is the single character `…`, in placeholders too.
+
+A fixed vocabulary, so one thing is never called two names:
+
+| Use | Not |
+| --- | --- |
+| reply, in guest-facing text: *Send reply*, *Your reply*, *Change reply* | response; RSVP as a verb |
+| RSVP, only as the noun, in host-facing text and on the landing page | re-RSVP |
+| kids | children, child |
+| Your events | My events |
+| bring list, no hyphen, in labels read by screen readers too | bring-list |
+| guest link, admin link, edit link | manage link |
+| *Couldn't …* plus what failed | Error, Something went wrong (as a title) |
+
+Dates and times go through one helper each, in the reader's locale:
+`formatEventDate` in `src/lib/eventDate.ts` ("Wednesday 30 December 2026" in
+Australia and Britain) and `formatTimeRange` in `src/lib/time.ts`, which
+follows the reader's 12 or 24-hour preference.
 
 ---
 
@@ -139,11 +174,17 @@ advanced it is.
 - **Page shell:** `<main className="min-h-[100dvh] bg-background">` wrapping a
   centred container. Use `100dvh`, never `h-screen`: mobile browser chrome
   makes `vh` lie.
-- **Container width:** `max-w-2xl` is the house default for task pages
-  (create, event, admin, my-events). `max-w-xl` for single-purpose
-  confirmations. The landing page is the deliberate exception.
+- **Two measures.** `page-reading` (672px) for the guest page, created, Your
+  events, privacy and errors; `page-working` (768px) for the create form and
+  the dashboard. Both carry the side gutter (16px, 24px from `sm`). The
+  landing page keeps its wider frame as the deliberate exception.
+- **The header matches the page.** `AppHeader` takes the same `measure`, so
+  the logo lines up with the content's left edge.
 - **One measure per page.** Mixing a narrow hero with a full-width section
   reads as unbalanced rather than intentionally asymmetric.
+- **Each route names its tab** with `usePageTitle`: *New event · Simple
+  Events*. A guest link keeps the bare event name, the same title the server
+  writes into the page for link previews.
 - **Mobile is the guest's default.** Every guest-facing view must be checked at
   390px before it ships.
 
@@ -181,6 +222,30 @@ a created event beats any amount of persuasion.
   truth for validation; don't add parallel checks in handlers.
 - **Feedback: `useToast` for transient, inline text for field errors.** Never a
   browser `alert()`.
+- **Loading is the shared `Skeleton`,** laid out like the page it precedes.
+  Never a blank screen.
+
+### Section
+
+`src/components/Section.tsx` is the one surface. Don't build a card by hand.
+
+```tsx
+<Section title="Bring list" description="…" action={<Switch />}>
+```
+
+- **`plain`** (default): an `h2` in `type-section`, an optional one-line
+  description, the content, and a single top rule above. No box.
+- **`boxed`**: white card, 1px border, `rounded-lg`, 20px padding (24px from
+  `sm`). Only for a form the person fills in or a link to copy.
+- **`danger`**: boxed with a `destructive/30` border. Deleting only.
+- `action` puts a control beside the heading; `collapsible` folds the body
+  behind the heading.
+- No section numbers and no icon chip beside the heading. Rows inside a
+  section are separated by rules (`divide-y`), never by their own borders.
+
+The event form's `FormSection`, `ToggleSection` and `DisclosureSection` are
+thin wrappers over a boxed `Section`, so Create and the dashboard stay the same
+form.
 
 ---
 
