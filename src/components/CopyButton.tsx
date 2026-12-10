@@ -41,6 +41,11 @@ interface CopyButtonProps {
   /** Toast title on success. Pass null to stay silent and rely on the tick. */
   successMessage?: string | null;
   label?: string;
+  /**
+   * Shows the label as text beside the icon instead of an icon-only button.
+   * The text itself then confirms the copy ("Copied"), as the tick does.
+   */
+  showLabel?: boolean;
   className?: string;
   variant?: "outline" | "ghost";
 }
@@ -49,6 +54,7 @@ const CopyButton = ({
   value,
   successMessage = "Copied to clipboard",
   label = "Copy link",
+  showLabel = false,
   className,
   variant = "outline",
 }: CopyButtonProps) => {
@@ -74,6 +80,17 @@ const CopyButton = ({
     if (successMessage) toast({ title: successMessage });
   };
 
+  const icon = copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />;
+
+  if (showLabel) {
+    return (
+      <Button type="button" variant={variant} className={cn("shrink-0", className)} onClick={handleCopy}>
+        {icon}
+        <span aria-live="polite">{copied ? "Copied" : label}</span>
+      </Button>
+    );
+  }
+
   return (
     <Button
       type="button"
@@ -84,7 +101,7 @@ const CopyButton = ({
       title={label}
       aria-label={label}
     >
-      {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+      {icon}
     </Button>
   );
 };

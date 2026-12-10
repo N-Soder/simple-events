@@ -48,7 +48,7 @@ const AppHeader = ({
             </Link>
           </Button>
         ) : (
-          <Link to="/" className="flex items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4">
+          <Link to="/" className="flex min-h-11 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4">
             <Logo className="h-6 w-auto sm:h-7" />
           </Link>
         )}

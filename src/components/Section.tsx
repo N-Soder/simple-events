@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { ChevronDown } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
@@ -37,6 +37,12 @@ interface SectionProps {
    * still in play while closed; only its controls are out of the way.
    */
   collapsible?: { open: boolean; onOpenChange: (open: boolean) => void };
+  /**
+   * Lets the page move focus to the heading, so someone using a keyboard or a
+   * screen reader lands on what just changed. The heading becomes focusable
+   * from script only, never a tab stop.
+   */
+  headingRef?: Ref<HTMLHeadingElement>;
   className?: string;
   children?: ReactNode;
 }
@@ -56,6 +62,7 @@ const Section = ({
   variant = "plain",
   headingLevel = 2,
   collapsible,
+  headingRef,
   className,
   children,
 }: SectionProps) => {
@@ -109,7 +116,14 @@ const Section = ({
     <section id={id} className={sectionClass} aria-labelledby={headingId}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0 flex-[1_1_12rem]">
-          <Heading id={headingId} className={headingClass}>{title}</Heading>
+          <Heading
+            id={headingId}
+            ref={headingRef}
+            tabIndex={headingRef ? -1 : undefined}
+            className={cn(headingClass, headingRef && "focus:outline-none")}
+          >
+            {title}
+          </Heading>
           {descriptionLine}
         </div>
         {action && <div className="flex max-w-full shrink-0 items-center pt-0.5">{action}</div>}
