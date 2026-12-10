@@ -1,32 +1,23 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import type { FieldErrors } from "react-hook-form";
 import {
   AlertTriangle,
   ArrowUpRight,
   CalendarDays,
   Clock,
-  Eye,
-  LockKeyhole,
   MapPin,
-  Plus,
   Save,
   Shield,
   Trash2,
 } from "lucide-react";
 
 import AddToCalendarButton from "@/components/AddToCalendarButton";
-import BannerField, { type BannerChoice } from "@/components/BannerField";
-import { BringItem } from "@/components/BringListSection";
-import BringListModeField from "@/components/BringListModeField";
+import type { BringItem } from "@/components/BringListSection";
 import CopyButton, { CopyableLink } from "@/components/CopyButton";
-import { DisclosureSection, FormSection, OptionSection, ToggleSection } from "@/components/FormSections";
-import GuestVisibilityField from "@/components/GuestVisibilityField";
-import LocationField from "@/components/LocationField";
+import EventForm from "@/components/EventForm";
 import AppHeader from "@/components/AppHeader";
 import Section from "@/components/Section";
-import MarkdownEditor from "@/components/MarkdownEditor";
-import TimeField from "@/components/TimeField";
-import TimeZoneNote from "@/components/TimeZoneNote";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,12 +32,10 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { usePageTitle, withSiteName } from "@/hooks/use-page-title";
+import { useEventForm } from "@/hooks/use-event-form";
 import { adminPath, useAdminToken } from "@/lib/adminToken";
 import {
   adminAddBringItem,
@@ -58,18 +47,12 @@ import {
   updateEvent,
   uploadBanner,
 } from "@/lib/api";
-import {
-  FIXED_SLOT_MESSAGE,
-  messageForMode,
-  OPEN_LIST_MESSAGE,
-  type BringListMode,
-} from "@/lib/bringList";
-import { eventDateBounds, eventDateProblem, formatEventDate } from "@/lib/eventDate";
-import { DEFAULT_DURATION_HOURS } from "@/lib/ics";
+import { FIXED_SLOT_MESSAGE, OPEN_LIST_MESSAGE } from "@/lib/bringList";
+import { formatEventDate } from "@/lib/eventDate";
+import { emptyEventForm, type EventFormOutput, type EventFormValues } from "@/lib/eventForm";
 import { getMyEvent, removeMyEvent, RETENTION_DAYS, saveMyEvent, setMyEventGuestLink } from "@/lib/myEvents";
 import { formatTimeRange } from "@/lib/time";
 import { detectTimeZone } from "@/lib/timezone";
-import { isPasswordTooShort, PASSWORD_HINT, PASSWORD_TOO_SHORT } from "@/lib/password";
 import { normalizeUrl } from "@/lib/url";
 
 interface EventData {
@@ -100,6 +83,29 @@ interface EventData {
     manage_code: string;
   }>;
   bring_items: BringItem[];
+}
+
+/** The form as the server has the event, before the host changes anything. */
+function formValuesFor(event: EventData["event"]): EventFormValues {
+  const mode = event.bring_list_mode ?? "open";
+  return emptyEventForm({
+    name: event.name,
+    description: event.description || "",
+    event_date: event.event_date,
+    event_time: event.event_time || "",
+    event_end_time: event.event_end_time || "",
+    timezone: event.timezone || detectTimeZone(),
+    location: event.location || "",
+    location_url: event.location_url || "",
+    guest_visibility: event.guest_visibility,
+    banner_enabled: !!event.banner_url,
+    bring_list_enabled: event.bring_list_enabled,
+    bring_list_mode: mode,
+    bring_list_message: event.bring_list_message || (mode === "open" ? OPEN_LIST_MESSAGE : FIXED_SLOT_MESSAGE),
+    require_password: event.has_password,
+    has_password: event.has_password,
+    stored_date: event.event_date,
+  });
 }
 
 function getExpiryDate(eventDate: string): string {
@@ -163,31 +169,12 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
   const [loadFailure, setLoadFailure] = useState<"invalid" | "error" | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [eventDate, setEventDate] = useState("");
-  const [eventTime, setEventTime] = useState("");
-  const [eventEndTime, setEventEndTime] = useState("");
-  const [timezone, setTimezone] = useState(detectTimeZone);
-  const [location, setLocation] = useState("");
-  const [locationUrl, setLocationUrl] = useState("");
-  const [bannerEnabled, setBannerEnabled] = useState(false);
-  const [bannerChange, setBannerChange] = useState<BannerChoice | null>();
-  const [visibility, setVisibility] = useState<"full" | "count_only" | "hidden">("full");
-  const [bringListEnabled, setBringListEnabled] = useState(true);
-  const [bringListMode, setBringListMode] = useState<BringListMode>("open");
-  const [bringListMessage, setBringListMessage] = useState(OPEN_LIST_MESSAGE);
-  const [newItem, setNewItem] = useState("");
-  const [newItemQty, setNewItemQty] = useState(1);
   const [addingItem, setAddingItem] = useState(false);
-  const [requirePassword, setRequirePassword] = useState(false);
-  const [newPassword, setNewPassword] = useState("");
-  const [embedPassword, setEmbedPassword] = useState(true);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [pendingModeSwitch, setPendingModeSwitch] = useState<BringListMode | null>(null);
   const [deletingRsvpId, setDeletingRsvpId] = useState<string | null>(null);
   const [deletingItemId, setDeletingItemId] = useState<string | null>(null);
-  const [accessOpen, setAccessOpen] = useState(false);
+  const formState = useEventForm(emptyEventForm());
+  const { form } = formState;
+  const bringListEnabled = form.watch("bring_list_enabled");
   // "Dashboard" keeps the host's tab apart from the guest page open beside it.
   usePageTitle(data ? `${data.event.name} · Dashboard` : withSiteName("Dashboard"));
 
@@ -208,27 +195,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
       setData(result);
       setLoadFailure(null);
       if (refresh) return;
-      setName(result.event.name);
-      setDescription(result.event.description || "");
-      setEventDate(result.event.event_date);
-      setEventTime(result.event.event_time || "");
-      setEventEndTime(result.event.event_end_time || "");
-      setTimezone(result.event.timezone || detectTimeZone());
-      setLocation(result.event.location || "");
-      setLocationUrl(result.event.location_url || "");
-      setBannerEnabled(!!result.event.banner_url);
-      setBannerChange(undefined);
-      setVisibility(result.event.guest_visibility);
-      setBringListEnabled(result.event.bring_list_enabled);
-      const loadedMode = result.event.bring_list_mode ?? "open";
-      setBringListMode(loadedMode);
-      setBringListMessage(
-        result.event.bring_list_message ||
-        (loadedMode === "open" ? OPEN_LIST_MESSAGE : FIXED_SLOT_MESSAGE),
-      );
-      setRequirePassword(result.event.has_password);
-      setNewPassword("");
-      setPasswordError(null);
+      form.reset(formValuesFor(result.event));
       saveMyEvent({
         id: result.event.id,
         name: result.event.name,
@@ -255,54 +222,40 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
 
   // What the save should do to the password: a string sets or changes it, null
   // removes it, undefined leaves it as it is.
-  const passwordUpdate = (): string | null | undefined => {
+  const passwordUpdate = (values: EventFormOutput): string | null | undefined => {
     if (!data) return undefined;
-    if (!requirePassword) return data.event.has_password ? null : undefined;
-    return newPassword.trim() ? newPassword : undefined;
+    if (!values.require_password) return data.event.has_password ? null : undefined;
+    return values.password.trim() ? values.password : undefined;
   };
 
-  const handleSave = async () => {
+  const handleSave = async (values: EventFormOutput) => {
     if (!id || !data || saving) return;
-    if (!name.trim() || !eventDate) {
-      toast({ title: "Missing details", description: "An event needs a name and a date.", variant: "destructive" });
-      return;
-    }
-    if (requirePassword && !data.event.has_password && !newPassword.trim()) {
-      setPasswordError("Enter a password, or turn the password off.");
-      setAccessOpen(true);
-      return;
-    }
-    if (requirePassword && newPassword.trim() && isPasswordTooShort(newPassword)) {
-      setPasswordError(PASSWORD_TOO_SHORT);
-      setAccessOpen(true);
-      return;
-    }
     setSaving(true);
     try {
       let bannerUrl: string | null | undefined;
-      if (bannerChange?.kind === "file") {
-        bannerUrl = await uploadBanner(bannerChange.file);
-      } else if (bannerChange?.kind === "preset") {
-        bannerUrl = bannerChange.url;
-      } else if (bannerChange === null) {
+      if (values.banner?.kind === "file") {
+        bannerUrl = await uploadBanner(values.banner.file);
+      } else if (values.banner?.kind === "preset") {
+        bannerUrl = values.banner.url;
+      } else if (values.banner === null) {
         bannerUrl = null;
       }
-      const password = passwordUpdate();
+      const password = passwordUpdate(values);
 
       await updateEvent(id, token, {
-        name,
-        description,
-        event_date: eventDate,
-        event_time: eventTime || null,
-        event_end_time: eventTime ? (eventEndTime || null) : null,
-        timezone: eventTime ? timezone : null,
-        location,
-        location_url: normalizeUrl(locationUrl) || null,
+        name: values.name,
+        description: values.description,
+        event_date: values.event_date,
+        event_time: values.event_time || null,
+        event_end_time: values.event_time ? (values.event_end_time || null) : null,
+        timezone: values.event_time ? values.timezone : null,
+        location: values.location,
+        location_url: normalizeUrl(values.location_url) || null,
         ...(bannerUrl !== undefined ? { banner_url: bannerUrl } : {}),
-        guest_visibility: visibility,
-        bring_list_enabled: bringListEnabled,
-        bring_list_message: bringListMessage,
-        bring_list_mode: bringListMode,
+        guest_visibility: values.guest_visibility,
+        bring_list_enabled: values.bring_list_enabled,
+        bring_list_message: values.bring_list_message,
+        bring_list_mode: values.bring_list_mode,
         ...(password !== undefined ? { password } : {}),
       });
 
@@ -311,7 +264,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
       // new one.
       const bareLink = `${window.location.origin}/event/${id}`;
       if (password === null) setMyEventGuestLink(id, bareLink);
-      else if (password) setMyEventGuestLink(id, embedPassword ? `${bareLink}#${password}` : bareLink);
+      else if (password) setMyEventGuestLink(id, values.embed_password ? `${bareLink}#${password}` : bareLink);
 
       toast({ title: "Changes saved" });
       await loadData();
@@ -326,40 +279,26 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
     }
   };
 
-  // Switching the banner off means "this event has no banner": the save that
-  // follows clears it, rather than just folding the picker away.
-  const handleBannerEnabledChange = (enabled: boolean) => {
-    setBannerEnabled(enabled);
-    setBannerChange(enabled ? undefined : null);
-  };
-
-  const handleModeChange = (newMode: BringListMode) => {
-    setBringListMessage((current) => messageForMode(current, newMode));
-    const hasOvercommit = newMode === "signup" && data?.bring_items.some(
-      (item) => item.committed_quantity > item.target_quantity,
-    );
-    if (hasOvercommit) {
-      setPendingModeSwitch("signup");
-      return;
+  const handleInvalid = (errors: FieldErrors<EventFormValues>) => {
+    if (errors.name || errors.event_date) {
+      toast({ title: "Missing details", description: "An event needs a name and a date.", variant: "destructive" });
     }
-    setBringListMode(newMode);
   };
 
-  const handleAddItem = async () => {
-    if (!id || !newItem.trim() || addingItem) return;
+  const handleAddItem = async (name: string, quantity: number) => {
+    if (!id) return false;
     setAddingItem(true);
     try {
-      const quantity = bringListMode === "signup" ? Math.min(Math.max(newItemQty, 1), 20) : 1;
-      await adminAddBringItem(id, token, newItem.trim(), quantity);
-      setNewItem("");
-      setNewItemQty(1);
+      await adminAddBringItem(id, token, name, quantity);
       await loadData({ refresh: true });
+      return true;
     } catch (error) {
       toast({
         title: "Couldn't add that item",
         description: errorMessage(error),
         variant: "destructive",
       });
+      return false;
     } finally {
       setAddingItem(false);
     }
@@ -694,289 +633,30 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
 
           {/* The editing sections and their save button share a wrapper so the
               sticky bar lets go once the last one is behind you. */}
-          <div className="space-y-6 pb-20 sm:pb-0">
-            <FormSection
-              id="admin-details-heading"
-              anchor="event-details"
-              title="Event details"
-              description="Only the event name and date are required."
-            >
-              <div className="space-y-6">
-                <div>
-                  <Label htmlFor="admin-event-name">Event name</Label>
-                  <Input
-                    id="admin-event-name"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    className="mt-1.5 h-12 text-base sm:text-base"
-                  />
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-[1.15fr_1fr_1fr]">
-                  <div>
-                    <Label htmlFor="admin-event-date"><CalendarDays className="mr-1.5 inline h-4 w-4" />Date</Label>
-                    <Input
-                      id="admin-event-date"
-                      type="date"
-                      min={data && eventDateProblem(data.event.event_date) ? undefined : eventDateBounds().min}
-                      max={data && eventDateProblem(data.event.event_date) ? undefined : eventDateBounds().max}
-                      value={eventDate}
-                      onChange={(event) => setEventDate(event.target.value)}
-                      className="mt-1.5"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="admin_event_time"><Clock className="mr-1.5 inline h-4 w-4" />Starts</Label>
-                    <TimeField
-                      id="admin_event_time"
-                      value={eventTime}
-                      onChange={(value) => {
-                        setEventTime(value);
-                        if (!value) setEventEndTime("");
-                      }}
-                      aria-label="Start time"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="admin_event_end_time"><Clock className="mr-1.5 inline h-4 w-4" />Ends</Label>
-                    <TimeField
-                      id="admin_event_end_time"
-                      value={eventEndTime}
-                      onChange={setEventEndTime}
-                      disabled={!eventTime}
-                      relativeTo={eventTime || undefined}
-                      defaultOffsetMinutes={DEFAULT_DURATION_HOURS * 60}
-                      placeholderExample="22:30"
-                      aria-label="End time"
-                    />
-                  </div>
-                </div>
-                {eventTime && (
-                  <TimeZoneNote value={timezone} onChange={setTimezone} showDurationHint={!eventEndTime} />
-                )}
-
-                <LocationField
-                  idPrefix="admin_"
-                  location={location}
-                  onLocationChange={setLocation}
-                  url={locationUrl}
-                  onUrlChange={setLocationUrl}
-                />
-
-                <div>
-                  <Label htmlFor="admin-description">A note for guests</Label>
-                  <MarkdownEditor
-                    id="admin-description"
-                    ariaLabel="A note for guests"
-                    value={description}
-                    onChange={setDescription}
-                    placeholder="What should people know?"
-                    rows={4}
-                  />
-                </div>
-              </div>
-            </FormSection>
-
-            <ToggleSection
-              id="admin-banner-heading"
-              anchor="event-banner"
-              title="Event banner"
-              description="Add a wide photo to the top of the guest page."
-              switchId="admin-banner-enabled"
-              switchLabel="Add an event banner"
-              enabled={bannerEnabled}
-              onEnabledChange={handleBannerEnabledChange}
-            >
-              <BannerField initialUrl={data.event.banner_url} onChange={setBannerChange} label={null} />
-            </ToggleSection>
-
-            <ToggleSection
-              id="admin-bring-list-heading"
-              anchor="bring-list"
-              title="Bring list"
-              description="Coordinate food, drinks, or anything else guests can contribute."
-              switchId="admin-bring-list-enabled"
-              switchLabel="Enable bring list"
-              enabled={bringListEnabled}
-              onEnabledChange={setBringListEnabled}
-            >
-              <div className="space-y-4">
-                <BringListModeField value={bringListMode} onChange={handleModeChange} />
-                <div>
-                  <Label htmlFor="admin-bring-list-message">Message for guests</Label>
-                  <MarkdownEditor
-                    id="admin-bring-list-message"
-                    ariaLabel="Message for guests"
-                    value={bringListMessage}
-                    onChange={setBringListMessage}
-                    placeholder="Message shown above the bring list…"
-                    rows={2}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="new-bring-item">Suggestions</Label>
-                  <div className="mt-1.5 flex gap-2">
-                    <Input
-                      id="new-bring-item"
-                      placeholder={bringListMode === "signup" ? "Dessert, drinks, side dish" : "Salad, drinks, dessert"}
-                      value={newItem}
-                      onChange={(event) => setNewItem(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          handleAddItem();
-                        }
-                      }}
-                      className="flex-1"
-                    />
-                    {bringListMode === "signup" && (
-                      <Input
-                        type="number"
-                        min={1}
-                        max={20}
-                        value={newItemQty}
-                        onChange={(event) => setNewItemQty(parseInt(event.target.value) || 1)}
-                        className="w-20"
-                        aria-label="Number of slots"
-                      />
-                    )}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      onClick={handleAddItem}
-                      disabled={!newItem.trim() || addingItem}
-                      aria-label="Add bring list item"
-                    >
-                      <Plus />
-                    </Button>
-                  </div>
-                  {data.bring_items.length > 0 && (
-                    <ul className="mt-3 divide-y divide-border rounded-md border border-border">
-                      {data.bring_items.map((item) => {
-                        const covered = bringListMode === "signup" &&
-                          item.committed_quantity >= item.target_quantity;
-                        const notedCommitments = item.commitments.filter((commitment) => commitment.note);
-                        return (
-                          <li key={item.id} className="flex items-start justify-between gap-3 px-3 py-2.5 text-sm">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-medium">{item.item_name}</span>
-                                {bringListMode === "signup" && (
-                                  <Badge variant={covered ? "default" : "secondary"}>
-                                    {item.committed_quantity}/{item.target_quantity} claimed
-                                  </Badge>
-                                )}
-                              </div>
-                              {item.commitments.length > 0 && (
-                                <p className="mt-1 text-muted-foreground">
-                                  {item.commitments.map((commitment) =>
-                                    bringListMode === "signup" && commitment.quantity > 1
-                                      ? `${commitment.guest_name} ×${commitment.quantity}`
-                                      : commitment.guest_name,
-                                  ).join(", ")}
-                                </p>
-                              )}
-                              {notedCommitments.length > 0 && (
-                                <p className="mt-1 italic text-muted-foreground">
-                                  {notedCommitments.map((commitment) =>
-                                    `${commitment.guest_name}: “${commitment.note}”`,
-                                  ).join(" · ")}
-                                </p>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              className="shrink-0 rounded-sm p-1 text-muted-foreground hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                              disabled={deletingItemId === item.id}
-                              onClick={() => handleDeleteItem(item.id)}
-                              aria-label={`Remove ${item.item_name}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-              </div>
-            </ToggleSection>
-
-            <DisclosureSection
-              id="admin-access-heading"
-              anchor="access"
-              title="Access & privacy"
-              description="Control passwords and what guests can see about other replies."
-              open={accessOpen}
-              onOpenChange={setAccessOpen}
-            >
-              <OptionSection
-                icon={LockKeyhole}
-                title="Guest password"
-                description={data.event.has_password
-                  ? "Guests need the password to open the event. Changing it asks everyone for the new one."
-                  : "The shared link is usually private enough. Add a password for another layer."}
-              >
-                <div className="flex items-center justify-between rounded-md bg-muted/45 px-4 py-3">
-                  <Label htmlFor="admin-require-password" className="cursor-pointer">Require a password</Label>
-                  <Switch
-                    id="admin-require-password"
-                    checked={requirePassword}
-                    onCheckedChange={(checked) => { setRequirePassword(checked); setPasswordError(null); }}
-                  />
-                </div>
-                {requirePassword && (
-                  <div className="mt-3 space-y-3">
-                    <Label htmlFor="admin-password" className="sr-only">
-                      {data.event.has_password ? "New password" : "Password"}
-                    </Label>
-                    <Input
-                      id="admin-password"
-                      type="password"
-                      autoComplete="new-password"
-                      maxLength={100}
-                      placeholder={data.event.has_password ? "New password (leave blank to keep the current one)" : "A simple password for guests"}
-                      value={newPassword}
-                      onChange={(e) => { setNewPassword(e.target.value); setPasswordError(null); }}
-                      aria-invalid={!!passwordError}
-                      aria-describedby={passwordError ? "admin-password-hint admin-password-error" : "admin-password-hint"}
-                    />
-                    <p id="admin-password-hint" className="text-xs text-muted-foreground">{PASSWORD_HINT}</p>
-                    {passwordError && <p id="admin-password-error" className="field-error">{passwordError}</p>}
-                    {newPassword.trim() && (
-                      <div className="flex items-center justify-between gap-4 rounded-md border border-border px-4 py-3">
-                        <div>
-                          <Label htmlFor="admin-embed-password" className="cursor-pointer">Put it in the guest link</Label>
-                          <p className="mt-0.5 text-xs text-muted-foreground">Guests can open the page without typing it.</p>
-                        </div>
-                        <Switch id="admin-embed-password" checked={embedPassword} onCheckedChange={setEmbedPassword} />
-                      </div>
-                    )}
-                  </div>
-                )}
-                {!requirePassword && data.event.has_password && (
-                  <p className="mt-3 text-sm text-muted-foreground">Saving removes the password, so anyone with the link can open the event.</p>
-                )}
-              </OptionSection>
-
-              <OptionSection
-                icon={Eye}
-                title="Guest list privacy"
-                description="Names, totals, or nothing at all."
-              >
-                <GuestVisibilityField value={visibility} onChange={setVisibility} />
-              </OptionSection>
-            </DisclosureSection>
-
+          <EventForm
+            state={formState}
+            mode="edit"
+            onSubmit={handleSave}
+            onInvalid={handleInvalid}
+            storedBannerUrl={data.event.banner_url}
+            liveBringList={{
+              items: data.bring_items,
+              adding: addingItem,
+              deletingId: deletingItemId,
+              onAdd: handleAddItem,
+              onDelete: handleDeleteItem,
+            }}
+            anchors={{ details: "event-details", banner: "event-banner", bringList: "bring-list", privacy: "access" }}
+            className="space-y-6 pb-20 sm:pb-0"
+          >
             <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-20 rounded-lg border border-border bg-background/90 p-3 shadow-lg backdrop-blur-md sm:static sm:z-auto sm:flex sm:items-center sm:justify-between sm:gap-6 sm:bg-background sm:shadow-sm sm:backdrop-blur-none">
               <p className="hidden text-sm text-muted-foreground sm:block">Guests see your changes as soon as you save.</p>
-              <Button onClick={handleSave} size="lg" disabled={saving} className="w-full px-8 sm:w-auto">
+              <Button type="submit" size="lg" disabled={saving} className="w-full px-8 sm:w-auto">
                 <Save className="h-4 w-4" />
                 {saving ? "Saving…" : "Save changes"}
               </Button>
             </div>
-          </div>
+          </EventForm>
 
           <Alert>
             <AlertTriangle className="h-4 w-4" />
@@ -1023,33 +703,6 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
         </div>
       </div>
 
-      <AlertDialog
-        open={pendingModeSwitch !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingModeSwitch(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Some slots are over-committed</AlertDialogTitle>
-            <AlertDialogDescription>
-              One or more items have more commitments than available slots. Existing commitments stay,
-              but no new ones can exceed the cap.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                setBringListMode("signup");
-                setPendingModeSwitch(null);
-              }}
-            >
-              Switch anyway
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </main>
   );
 };
