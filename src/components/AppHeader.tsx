@@ -38,7 +38,7 @@ const AppHeader = ({
   const [hasMyEvents] = useState(() => showMyEvents && getMyEvents().length > 0);
 
   return (
-    <header className="border-b border-border/70 bg-background/80 backdrop-blur-md">
+    <header className="border-b border-border/70">
       <div className={cn(MEASURE[measure], "flex h-16 items-center justify-between gap-2")}>
         {backTo ? (
           <Button asChild variant="ghost" className="-ml-3 text-muted-foreground hover:text-foreground">
@@ -70,7 +70,7 @@ const AppHeader = ({
               </Button>
             )}
             {showGitHub && (
-              <Button asChild variant="outline" size="sm" className="bg-card max-sm:w-10 max-sm:px-0">
+              <Button asChild variant="outline" size="sm" className="bg-card max-sm:w-11 max-sm:px-0">
                 <a href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label="GitHub">
                   <Github aria-hidden="true" />
                   <span className="max-sm:sr-only">GitHub</span>

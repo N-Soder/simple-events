@@ -22,7 +22,7 @@ const EventCreated = () => {
 
   if (!eventId || !adminToken) {
     return (
-      <main id="main-content" className="page-texture min-h-[100dvh] bg-background">
+      <main id="main-content" className="min-h-[100dvh] bg-background">
         <AppHeader />
         <div className="page-reading py-16">
           <h1 className="type-title">This link is incomplete</h1>
@@ -44,7 +44,7 @@ const EventCreated = () => {
       : `Guests will enter “${password}” after opening the link.`;
 
   return (
-    <main id="main-content" className="page-texture min-h-[100dvh] bg-background">
+    <main id="main-content" className="min-h-[100dvh] bg-background">
       <AppHeader />
       <div className="page-reading py-10 sm:py-14">
         <h1 className="type-title flex items-start gap-2.5">
@@ -93,7 +93,7 @@ const EventCreated = () => {
           titleId="admin-link-heading"
           className="mt-8"
           title={<span className="flex items-center gap-2"><LockKeyhole className="h-4 w-4 shrink-0" aria-hidden="true" />Your admin link</span>}
-          description="Keep this private. Anyone with this link can edit the event and see every RSVP. There is no account recovery if you lose it."
+          description="Keep this private. Anyone with this link can edit the event and see every reply. There is no account recovery if you lose it."
         >
           <p className="break-all rounded-md bg-muted px-4 py-3 text-sm">{adminLink}</p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">

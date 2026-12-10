@@ -53,21 +53,6 @@ export default {
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
       },
-      keyframes: {
-        rise: {
-          from: {
-            opacity: "0",
-            transform: "translateY(0.75rem)",
-          },
-          to: {
-            opacity: "1",
-            transform: "translateY(0)",
-          },
-        },
-      },
-      animation: {
-        rise: "rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) both",
-      },
     },
   },
   plugins: [

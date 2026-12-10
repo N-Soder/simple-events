@@ -101,7 +101,7 @@ const Index = () => {
   };
 
   return (
-    <main id="main-content" className="page-texture min-h-[100dvh] bg-background">
+    <main id="main-content" className="min-h-[100dvh] bg-background">
       <AppHeader backTo="/" backLabel="Home" showMyEvents measure="working" />
       <div className={cn("page-working pt-10 sm:py-14", DOCKED_SPACE)}>
         <h1 className="type-title mb-8">New event</h1>
