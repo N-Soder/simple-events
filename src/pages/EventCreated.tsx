@@ -78,7 +78,7 @@ const EventCreated = () => {
 
           <section className="overflow-hidden rounded-lg border border-primary/35 bg-primary/[0.055]" aria-labelledby="admin-link-heading">
             <div className="grid gap-5 p-5 sm:grid-cols-[auto_1fr] sm:p-7">
-              <span className="flex h-11 w-11 items-center justify-center rounded-md bg-primary/12 text-primary">
+              <span className="flex h-11 w-11 items-center justify-center rounded-md bg-primary/10 text-primary">
                 <LockKeyhole className="h-5 w-5" aria-hidden="true" />
               </span>
               <div className="min-w-0">

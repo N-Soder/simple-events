@@ -45,7 +45,7 @@ const LandingPage = () => {
           </span>
         </a>
 
-        <h1 id="landing-question" className="mx-auto mt-6 max-w-[13ch] text-5xl leading-none tracking-[-0.03em] sm:text-6xl lg:text-7xl">
+        <h1 id="landing-question" className="mx-auto mt-6 max-w-[13ch] text-[clamp(2.25rem,12vw,3rem)] leading-none tracking-[-0.03em] sm:text-6xl lg:text-7xl">
           What are you planning?
         </h1>
         <p className="mx-auto mt-6 max-w-[34ch] text-lg leading-8 text-muted-foreground sm:text-xl">

@@ -68,7 +68,7 @@ const MyEventsPage = () => {
               <article key={event.id} className={`surface-panel overflow-hidden ${isPast(event.event_date) ? "opacity-75" : ""}`}>
                 <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-5 sm:px-6">
                     <div className="min-w-0">
-                      <h2 className="truncate text-2xl">{event.name}</h2>
+                      <h2 className="break-words text-2xl">{event.name}</h2>
                       <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground">
                         <CalendarDays className="h-4 w-4 shrink-0" />
                         {formatEventDate(event.event_date)}

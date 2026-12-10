@@ -58,7 +58,7 @@ const RsvpSuccessScreen = ({
         <CardHeader className="border-b border-border pb-5">
           <h2 className="font-serif text-2xl">Your RSVP</h2>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-3 pt-5">
           <div className="flex justify-between gap-4 border-b border-border pb-3">
             <span className="text-muted-foreground">Name</span>
             <span className="font-medium">{guestName}</span>
@@ -76,7 +76,7 @@ const RsvpSuccessScreen = ({
               <span className="font-medium text-right">{claimedItems.join(", ")}</span>
             </div>
           )}
-          <div className="border-t pt-3">
+          <div className="pt-3">
             <AddToCalendarButton event={calendarEvent} />
           </div>
         </CardContent>

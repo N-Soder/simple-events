@@ -49,7 +49,7 @@ const RsvpSummaryCard = ({
             </Button>
           )}
         </CardHeader>
-        <CardContent>
+        <CardContent className="pt-5">
           <p className="text-muted-foreground">You cancelled your RSVP for this event.</p>
         </CardContent>
       </Card>
@@ -94,7 +94,7 @@ const RsvpSummaryCard = ({
           )}
         </div>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-3 pt-5">
         <div className="flex justify-between">
           <span className="text-muted-foreground">Name</span>
           <span className="font-medium">{guestName}</span>

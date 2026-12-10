@@ -664,7 +664,7 @@ const EventPage = () => {
               <h2 className="mt-1 font-serif text-3xl">{isEditing ? "Update your RSVP" : "Can you make it?"}</h2>
               {!isEditing && <p className="pt-1 text-sm text-muted-foreground">Add everyone included in your reply.</p>}
             </CardHeader>
-            <CardContent>
+            <CardContent className="pt-5">
               <form onSubmit={isEditing ? handleEditRsvp : handleRsvp} className="space-y-6">
                 {!isEditing && (
                   <div className="absolute -left-[9999px]" aria-hidden="true">
