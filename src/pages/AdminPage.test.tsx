@@ -127,10 +127,10 @@ describe("AdminPage", () => {
     expect(headings).toEqual([
       "Share your event",
       "Replies",
-      "Event details",
-      "Event banner",
+      "Details",
+      "Photo",
       "Bring list",
-      "Access & privacy",
+      "Privacy",
       "Delete event",
     ]);
   });
@@ -138,7 +138,7 @@ describe("AdminPage", () => {
   it("keeps the bring list collapsed while it is switched off", async () => {
     renderAdmin();
 
-    const bringListSwitch = await screen.findByRole("switch", { name: "Enable bring list" });
+    const bringListSwitch = await screen.findByRole("switch", { name: "Bring list" });
     expect(screen.getByText("List type")).toBeInTheDocument();
 
     fireEvent.click(bringListSwitch);
@@ -148,7 +148,7 @@ describe("AdminPage", () => {
   it("opens the banner section only for an event that has one", async () => {
     renderAdmin();
 
-    const bannerSwitch = await screen.findByRole("switch", { name: "Add an event banner" });
+    const bannerSwitch = await screen.findByRole("switch", { name: "Photo" });
     expect(bannerSwitch).toHaveAttribute("aria-checked", "false");
     expect(screen.queryByLabelText("Banner photo")).not.toBeInTheDocument();
 
@@ -159,7 +159,7 @@ describe("AdminPage", () => {
   it("keeps unsaved edits when the host adds a bring list item", async () => {
     renderAdmin();
 
-    const nameInput = await screen.findByLabelText("Event name");
+    const nameInput = await screen.findByLabelText("Event name (required)");
     fireEvent.change(nameInput, { target: { value: "Renamed dinner" } });
 
     adminAddBringItem.mockResolvedValue({});
@@ -167,7 +167,43 @@ describe("AdminPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add bring list item" }));
 
     await waitFor(() => expect(getAdminEvent).toHaveBeenCalledTimes(2));
-    expect(screen.getByLabelText("Event name")).toHaveValue("Renamed dinner");
+    expect(screen.getByLabelText("Event name (required)")).toHaveValue("Renamed dinner");
+  });
+
+  it("shows a missing name under the field, not in a toast, and saves nothing", async () => {
+    render(
+      <MemoryRouter initialEntries={["/admin/garden-dinner#token=host-token"]}>
+        <Toaster />
+        <Routes>
+          <Route path="/admin/:id" element={<AdminPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const name = await screen.findByLabelText("Event name (required)");
+    expect(name).toHaveAttribute("aria-required", "true");
+    fireEvent.change(name, { target: { value: "  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("Event name is required")).toBeInTheDocument();
+    expect(screen.queryByText("Missing details")).not.toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    expect(updateEvent).not.toHaveBeenCalled();
+  });
+
+  it("docks the save button on phones only once something has changed", async () => {
+    renderAdmin();
+
+    const bar = () => screen.getByRole("button", { name: "Save changes" }).parentElement;
+    await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" });
+    expect(bar()).toHaveClass("hidden", "sm:flex");
+    expect(screen.getByText("Guests see your changes as soon as you save")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("switch", { name: "Photo" }));
+    await waitFor(() => expect(bar()).not.toHaveClass("hidden"));
+    expect(bar()).toHaveClass("fixed", "bottom-0");
+
+    fireEvent.click(screen.getByRole("switch", { name: "Photo" }));
+    await waitFor(() => expect(bar()).toHaveClass("hidden"));
   });
 
   it("offers a retry, not 'this link doesn't work', when loading fails for another reason", async () => {
@@ -184,7 +220,7 @@ describe("AdminPage", () => {
     renderAdmin();
 
     await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" });
-    fireEvent.click(screen.getByRole("button", { name: /Access & privacy/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Privacy/ }));
     fireEvent.click(screen.getByRole("switch", { name: "Require a password" }));
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
 
@@ -258,12 +294,12 @@ describe("AdminPage link", () => {
 
   it("puts the token back, and keeps unsaved edits, when the skip link replaces the fragment", async () => {
     open("/admin/garden-dinner#token=host-token");
-    fireEvent.change(await screen.findByLabelText("Event name"), { target: { value: "Renamed dinner" } });
+    fireEvent.change(await screen.findByLabelText("Event name (required)"), { target: { value: "Renamed dinner" } });
 
     await changeHash("#main-content");
 
     await waitFor(() => expect(url()).toBe("/admin/garden-dinner#token=host-token"));
-    expect(screen.getByLabelText("Event name")).toHaveValue("Renamed dinner");
+    expect(screen.getByLabelText("Event name (required)")).toHaveValue("Renamed dinner");
     expect(getAdminEvent).toHaveBeenCalledTimes(1);
   });
 

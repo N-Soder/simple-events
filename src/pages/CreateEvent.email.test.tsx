@@ -100,7 +100,7 @@ describe("CreateEvent email", () => {
   it("stops a password that is too short before anything is sent", async () => {
     renderCreate();
     fillRequired();
-    fireEvent.click(screen.getByRole("button", { name: /Access & privacy/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Privacy/ }));
     fireEvent.click(screen.getByRole("switch", { name: "Require a password" }));
     fireEvent.change(screen.getByPlaceholderText("A simple password for guests"), { target: { value: "short" } });
     fireEvent.click(screen.getByRole("button", { name: "Create event" }));

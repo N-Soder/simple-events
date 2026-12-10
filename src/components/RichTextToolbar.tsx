@@ -17,15 +17,23 @@ interface ToolbarButtonProps {
   shortcut?: string;
   active?: boolean;
   disabled?: boolean;
+  className?: string;
   onClick: () => void;
   children: ReactNode;
 }
+
+/**
+ * 32px for a mouse, 44px for a finger. The link control matches it so the row
+ * stays even.
+ */
+const TOOLBAR_BUTTON = "h-8 w-8 text-muted-foreground hover:text-foreground touch:h-11 touch:w-11";
 
 const ToolbarButton = ({
   label,
   shortcut,
   active = false,
   disabled = false,
+  className,
   onClick,
   children,
 }: ToolbarButtonProps) => (
@@ -34,8 +42,9 @@ const ToolbarButton = ({
     variant="ghost"
     size="icon"
     className={cn(
-      "h-8 w-8 text-muted-foreground hover:text-foreground",
+      TOOLBAR_BUTTON,
       active && "bg-accent text-accent-foreground",
+      className,
     )}
     aria-label={label}
     aria-pressed={active}
@@ -110,9 +119,12 @@ const RichTextToolbar = ({ editor, editorId, ariaLabel }: RichTextToolbarProps) 
         <ListOrdered className="h-4 w-4" />
       </ToolbarButton>
 
-      <div className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
+      {/* Phones and tablets have their own undo, and at 44px the row would
+          not fit a phone on one line with these two in it. */}
+      <div className="mx-1 h-5 w-px bg-border touch:hidden" aria-hidden="true" />
 
       <ToolbarButton
+        className="touch:hidden"
         label="Undo"
         shortcut="⌘Z"
         disabled={!state.canUndo}
@@ -121,6 +133,7 @@ const RichTextToolbar = ({ editor, editorId, ariaLabel }: RichTextToolbarProps) 
         <Undo2 className="h-4 w-4" />
       </ToolbarButton>
       <ToolbarButton
+        className="touch:hidden"
         label="Redo"
         shortcut="⇧⌘Z"
         disabled={!state.canRedo}

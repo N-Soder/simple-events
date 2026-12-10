@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import AppHeader from "@/components/AppHeader";
 import EventForm from "@/components/EventForm";
-import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { usePageTitle, withSiteName } from "@/hooks/use-page-title";
 import { useEventForm } from "@/hooks/use-event-form";
@@ -13,7 +12,8 @@ import { normalizeUrl } from "@/lib/url";
 import type { EmailFieldHandle } from "@/components/EmailField";
 import { useEmailConfig } from "@/hooks/use-email-config";
 import { rememberEmailNotice } from "@/lib/email";
-import { emptyEventForm, type EventFormOutput } from "@/lib/eventForm";
+import { DOCKED_SPACE, emptyEventForm, type EventFormOutput } from "@/lib/eventForm";
+import { cn } from "@/lib/utils";
 
 const Index = () => {
   const navigate = useNavigate();
@@ -103,32 +103,17 @@ const Index = () => {
   return (
     <main id="main-content" className="page-texture min-h-[100dvh] bg-background">
       <AppHeader backTo="/" backLabel="Home" showMyEvents measure="working" />
-      <div className="page-working py-10 sm:py-14">
-        <header className="mb-8">
-          <p className="eyebrow">New event</p>
-          <h1 className="type-title mt-4">Start with the plan.</h1>
-          <p className="mt-4 leading-7 text-muted-foreground">
-            Enter the main details, then add a banner photo, privacy settings, and other useful extras.
-            You’ll get one guest link to share and one private link for managing replies.
-          </p>
-        </header>
+      <div className={cn("page-working pt-10 sm:py-14", DOCKED_SPACE)}>
+        <h1 className="type-title mb-8">New event</h1>
 
         <EventForm
           state={formState}
-          mode="create"
           onSubmit={onSubmit}
+          submit={{ label: "Create event", busyLabel: "Creating your event…", busy: isSubmitting }}
           email={emailEnabled && turnstileSiteKey ? { ref: emailRef, siteKey: turnstileSiteKey } : undefined}
-          className="min-w-0 space-y-5 pb-24 sm:pb-0"
         >
-          <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-20 rounded-lg border border-border bg-background/90 p-3 shadow-lg backdrop-blur-md sm:static sm:z-auto sm:flex sm:items-center sm:justify-between sm:gap-6 sm:bg-background sm:shadow-sm sm:backdrop-blur-none">
-            <p className="hidden text-sm text-muted-foreground sm:block">You can change every detail later.</p>
-            <Button type="submit" size="lg" disabled={isSubmitting} className="w-full px-8 sm:w-auto">
-              {isSubmitting ? "Creating your event…" : "Create event"}
-            </Button>
-          </div>
-          <p className="text-center text-xs text-muted-foreground">
-            Events, replies and banners are deleted {RETENTION_DAYS} days after the event date.
-          </p>
+          <p>You’ll get one guest link to share and one private link for managing replies.</p>
+          <p>Events, replies and photos are deleted {RETENTION_DAYS} days after the event date.</p>
         </EventForm>
       </div>
     </main>

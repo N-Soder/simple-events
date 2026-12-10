@@ -1,6 +1,6 @@
 import { useState, type ReactNode, type Ref } from "react";
 import { useWatch, type FieldErrors } from "react-hook-form";
-import { CalendarDays, Clock, Eye, LockKeyhole, Plus, Trash2, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import BannerField from "@/components/BannerField";
 import type { BringItem } from "@/components/BringListSection";
 import BringListModeField from "@/components/BringListModeField";
@@ -21,7 +21,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,6 +31,7 @@ import { eventDateBounds, eventDateProblem } from "@/lib/eventDate";
 import type { EventFormOutput, EventFormValues } from "@/lib/eventForm";
 import { DEFAULT_DURATION_HOURS } from "@/lib/ics";
 import { PASSWORD_HINT } from "@/lib/password";
+import { cn } from "@/lib/utils";
 
 /**
  * The bring list of an event that already exists. Its suggestions are saved
@@ -48,15 +48,24 @@ export interface LiveBringList {
   onDelete: (id: string) => void;
 }
 
+interface SubmitRow {
+  label: string;
+  busyLabel: string;
+  busy: boolean;
+  /** One line beside the button saying what pressing it does. */
+  caption?: string;
+  /**
+   * Dock the button to the bottom of a phone screen only while something is
+   * unsaved. Without it the button is always docked there.
+   */
+  dockWhenDirty?: boolean;
+}
+
 interface EventFormProps {
   state: EventFormState;
-  /**
-   * Which page the form is on. Creating and editing an event are one form;
-   * this only chooses between their wordings where they still differ.
-   */
-  mode: "create" | "edit";
   onSubmit: (values: EventFormOutput) => unknown;
   onInvalid?: (errors: FieldErrors<EventFormValues>) => void;
+  submit: SubmitRow;
   /** The saved bring list, on an event that already exists. Without it suggestions are held in the form. */
   liveBringList?: LiveBringList;
   /** The banner already stored for the event. */
@@ -64,17 +73,30 @@ interface EventFormProps {
   /** The "email me the links" field, where this deployment can send email. */
   email?: { ref: Ref<EmailFieldHandle>; siteKey: string };
   /** Section anchors for in-page navigation. */
-  anchors?: { details: string; banner: string; bringList: string; privacy: string };
+  anchors?: { details: string; photo: string; bringList: string; privacy: string };
   className?: string;
-  /** The submit row and anything under it. */
-  children: ReactNode;
+  /** Short lines under the submit row. */
+  children?: ReactNode;
 }
 
+const RequiredMark = () => <span className="font-normal text-muted-foreground">(required)</span>;
+
+const FieldError = ({ id, message }: { id: string; message?: string }) =>
+  message ? <p id={id} className="field-error">{message}</p> : null;
+
+/**
+ * The event form, the same on the create page and the dashboard.
+ *
+ * Details are boxed and always open. Photo and bring list are rows with a
+ * switch, privacy folds away, and each opens onto a box with its settings.
+ * Validation is the shared schema: problems show under their field and focus
+ * goes to the first one.
+ */
 const EventForm = ({
   state,
-  mode,
   onSubmit,
   onInvalid,
+  submit: submitRow,
   liveBringList,
   storedBannerUrl = null,
   email,
@@ -83,20 +105,23 @@ const EventForm = ({
   children,
 }: EventFormProps) => {
   const { form, set, submit, privacyOpen, setPrivacyOpen } = state;
-  const { register, control, formState: { errors } } = form;
+  const { register, control, formState: { errors, isDirty } } = form;
   const values = useWatch({ control }) as EventFormValues;
   const [pendingModeSwitch, setPendingModeSwitch] = useState<BringListMode | null>(null);
 
-  const editing = mode === "edit";
+  // An event saved before the date window existed keeps its date; the picker
+  // must not refuse to show it.
   const storedDateOutOfRange = !!values.stored_date && !!eventDateProblem(values.stored_date);
   const bounds = storedDateOutOfRange ? undefined : eventDateBounds();
+  const docked = !submitRow.dockWhenDirty || isDirty;
+  const describedBy = (...ids: Array<string | false | undefined>) => ids.filter(Boolean).join(" ") || undefined;
 
-  // Switching the banner off means "this event has no banner", rather than
-  // just folding the picker away; switching it back on starts from whatever
-  // is stored.
+  // Switching the photo off means "this event has no banner", rather than
+  // just folding the picker away: a stored banner is cleared on save and a
+  // picked one is dropped. Switching it back on starts from whatever is stored.
   const handleBannerEnabledChange = (enabled: boolean) => {
     set("banner_enabled", enabled);
-    set("banner", enabled ? undefined : null);
+    set("banner", !enabled && storedBannerUrl ? null : undefined);
   };
 
   const handleModeChange = (mode: BringListMode) => {
@@ -112,30 +137,31 @@ const EventForm = ({
   };
 
   return (
-    <form onSubmit={submit(onSubmit, onInvalid)} className={className} noValidate>
-      <FormSection
-        id="details-heading"
-        anchor={anchors?.details}
-        title="Event details"
-        description="Only the event name and date are required."
-      >
+    <form onSubmit={submit(onSubmit, onInvalid)} className={cn("min-w-0 space-y-6", className)} noValidate>
+      <FormSection id="details-heading" anchor={anchors?.details} title="Details">
         <div className="space-y-6">
           <div>
-            <Label htmlFor="name">Event name{!editing && <> <span aria-hidden="true">*</span></>}</Label>
+            <Label htmlFor="name">Event name <RequiredMark /></Label>
             <Input
               id="name"
-              placeholder={editing ? undefined : "Midsommar Party"}
+              placeholder="Midsommar party"
+              autoComplete="off"
+              autoCapitalize="sentences"
+              enterKeyHint="next"
               {...register("name")}
               className="mt-1.5 h-12 text-base sm:text-base"
+              aria-required="true"
               aria-invalid={!!errors.name}
-              aria-describedby={errors.name ? "name-error" : undefined}
+              aria-describedby={describedBy(errors.name && "name-error")}
             />
-            {!editing && errors.name && <p id="name-error" className="field-error">{errors.name.message}</p>}
+            <FieldError id="name-error" message={errors.name?.message} />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-[1.15fr_1fr_1fr]">
-            <div>
-              <Label htmlFor="event_date"><CalendarDays className="mr-1.5 inline h-4 w-4" />Date{!editing && <> <span aria-hidden="true">*</span></>}</Label>
+          {/* The date gets a row of its own on a phone, with the two times
+              side by side under it; from sm all three share one row. */}
+          <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-[1.2fr_1fr_1fr] sm:gap-x-4">
+            <div className="col-span-2 sm:col-span-1">
+              <Label htmlFor="event_date">Date <RequiredMark /></Label>
               <Input
                 id="event_date"
                 type="date"
@@ -143,13 +169,14 @@ const EventForm = ({
                 max={bounds?.max}
                 {...register("event_date")}
                 className="mt-1.5"
+                aria-required="true"
                 aria-invalid={!!errors.event_date}
-                aria-describedby={errors.event_date ? "date-error" : undefined}
+                aria-describedby={describedBy(errors.event_date && "event_date-error")}
               />
-              {!editing && errors.event_date && <p id="date-error" className="field-error">{errors.event_date.message}</p>}
+              <FieldError id="event_date-error" message={errors.event_date?.message} />
             </div>
-            <div>
-              <Label htmlFor="event_time"><Clock className="mr-1.5 inline h-4 w-4" />Starts</Label>
+            <div className="min-w-0">
+              <Label htmlFor="event_time">Starts</Label>
               <TimeField
                 id="event_time"
                 value={values.event_time}
@@ -160,8 +187,8 @@ const EventForm = ({
                 aria-label="Start time"
               />
             </div>
-            <div>
-              <Label htmlFor="event_end_time"><Clock className="mr-1.5 inline h-4 w-4" />Ends</Label>
+            <div className="min-w-0">
+              <Label htmlFor="event_end_time">Ends</Label>
               <TimeField
                 id="event_end_time"
                 value={values.event_end_time}
@@ -172,7 +199,7 @@ const EventForm = ({
                 placeholderExample="22:30"
                 aria-label="End time"
               />
-              {errors.event_end_time && <p className="field-error">{errors.event_end_time.message}</p>}
+              <FieldError id="event_end_time-error" message={errors.event_end_time?.message} />
             </div>
           </div>
           {values.event_time && (
@@ -219,12 +246,11 @@ const EventForm = ({
       </FormSection>
 
       <ToggleSection
-        id="banner-heading"
-        anchor={anchors?.banner}
-        title="Event banner"
-        description="Add a wide photo to the top of the guest page."
+        id="photo-heading"
+        anchor={anchors?.photo}
+        title="Photo"
+        description="A wide photo across the top of the guest page."
         switchId="banner-enabled"
-        switchLabel="Add an event banner"
         enabled={values.banner_enabled}
         onEnabledChange={handleBannerEnabledChange}
       >
@@ -235,13 +261,12 @@ const EventForm = ({
         id="bring-list-heading"
         anchor={anchors?.bringList}
         title="Bring list"
-        description="Coordinate food, drinks, or anything else guests can contribute."
+        description="Food, drinks or anything else guests can bring."
         switchId="bring-list-enabled"
-        switchLabel="Enable bring list"
         enabled={values.bring_list_enabled}
         onEnabledChange={(enabled) => set("bring_list_enabled", enabled)}
       >
-        <div className="space-y-4">
+        <div className="space-y-6">
           <BringListModeField value={values.bring_list_mode} onChange={handleModeChange} />
           <div>
             <Label htmlFor="bring-list-message">Message for guests</Label>
@@ -264,23 +289,22 @@ const EventForm = ({
       </ToggleSection>
 
       <DisclosureSection
-        id="access-heading"
+        id="privacy-heading"
         anchor={anchors?.privacy}
-        title="Access & privacy"
-        description="Control passwords and what guests can see about other replies."
+        title="Privacy"
+        description="A password, and what guests see of each other’s replies."
         open={privacyOpen}
         onOpenChange={setPrivacyOpen}
       >
-        <div className="space-y-8">
+        <div className="divide-y divide-border [&>*:first-child]:pt-0 [&>*:last-child]:pb-0 [&>*]:py-6">
           <OptionSection
-            icon={LockKeyhole}
-            title="Guest password"
+            title="Password"
             description={values.has_password
               ? "Guests need the password to open the event. Changing it asks everyone for the new one."
-              : "The shared link is usually private enough. Add a password for another layer."}
+              : "The link is usually private enough. A password adds another layer."}
           >
-            <div className="flex items-center justify-between rounded-md bg-muted/45 px-4 py-3">
-              <Label htmlFor="require-password" className="cursor-pointer">Require a password</Label>
+            <div className="flex min-h-11 items-center justify-between gap-4">
+              <Label htmlFor="require-password" className="cursor-pointer text-base font-normal">Require a password</Label>
               <Switch
                 id="require-password"
                 checked={values.require_password}
@@ -291,7 +315,7 @@ const EventForm = ({
               />
             </div>
             {values.require_password && (
-              <div className="mt-3 space-y-3">
+              <div className="mt-2">
                 <Label htmlFor="password" className="sr-only">
                   {values.has_password ? "New password" : "Password"}
                 </Label>
@@ -300,18 +324,20 @@ const EventForm = ({
                   type="password"
                   autoComplete="new-password"
                   maxLength={100}
-                  placeholder={values.has_password ? "New password (leave blank to keep the current one)" : "A simple password for guests"}
+                  placeholder={values.has_password ? "New password, or leave blank to keep it" : "A simple password for guests"}
                   {...register("password", { onChange: () => form.clearErrors("password") })}
                   aria-invalid={!!errors.password}
-                  aria-describedby={errors.password ? "password-hint password-error" : "password-hint"}
+                  aria-describedby={describedBy("password-hint", errors.password && "password-error")}
                 />
-                <p id="password-hint" className="text-xs text-muted-foreground">{PASSWORD_HINT}</p>
-                {errors.password && <p id="password-error" className="field-error">{errors.password.message}</p>}
-                {(!editing || values.password.trim()) && (
-                  <div className="flex items-center justify-between gap-4 rounded-md border border-border px-4 py-3">
+                <p id="password-hint" className="mt-1.5 type-support text-muted-foreground">{PASSWORD_HINT}</p>
+                <FieldError id="password-error" message={errors.password?.message} />
+                {/* Only a new password can go in the link: the stored one is
+                    a hash, so there is nothing to embed. */}
+                {(!values.has_password || values.password.trim()) && (
+                  <div className="mt-4 flex items-center justify-between gap-4">
                     <div>
-                      <Label htmlFor="embed-password" className="cursor-pointer">Put it in the guest link</Label>
-                      <p className="mt-0.5 text-xs text-muted-foreground">Guests can open the page without typing it.</p>
+                      <Label htmlFor="embed-password" className="cursor-pointer text-base font-normal">Put it in the guest link</Label>
+                      <p className="type-support text-muted-foreground">Guests can open the page without typing it.</p>
                     </div>
                     <Switch
                       id="embed-password"
@@ -323,21 +349,35 @@ const EventForm = ({
               </div>
             )}
             {!values.require_password && values.has_password && (
-              <p className="mt-3 text-sm text-muted-foreground">Saving removes the password, so anyone with the link can open the event.</p>
+              <p className="mt-2 type-support text-muted-foreground">Saving removes the password, so anyone with the link can open the event.</p>
             )}
           </OptionSection>
 
-          <OptionSection
-            icon={Eye}
-            title="Guest list privacy"
-            description={editing ? "Names, totals, or nothing at all." : "Choose what guests can see about other replies."}
-          >
+          <OptionSection title="Guest list" description="What guests can see of each other’s replies.">
             <GuestVisibilityField value={values.guest_visibility} onChange={(value) => set("guest_visibility", value)} />
           </OptionSection>
         </div>
       </DisclosureSection>
 
-      {children}
+      {/* On a phone the button is docked to the bottom edge, so it is always in
+          reach; from sm it is simply the last row of the form. */}
+      <div className="sm:pt-2">
+        <div
+          className={cn(
+            "fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_16px_hsl(var(--foreground)/0.06)]",
+            "sm:static sm:z-auto sm:flex sm:items-center sm:gap-4 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none",
+            !docked && "hidden",
+          )}
+        >
+          {submitRow.caption && (
+            <p className="mb-2 text-center type-support text-muted-foreground sm:order-last sm:mb-0 sm:text-left">{submitRow.caption}</p>
+          )}
+          <Button type="submit" size="lg" disabled={submitRow.busy} className="w-full sm:w-auto">
+            {submitRow.busy ? submitRow.busyLabel : submitRow.label}
+          </Button>
+        </div>
+        {children && <div className="space-y-1 type-support text-muted-foreground sm:mt-4">{children}</div>}
+      </div>
 
       <AlertDialog
         open={pendingModeSwitch !== null}
@@ -347,10 +387,10 @@ const EventForm = ({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Some slots are over-committed</AlertDialogTitle>
+            <AlertDialogTitle>Some items are over-claimed</AlertDialogTitle>
             <AlertDialogDescription>
-              One or more items have more commitments than available slots. Existing commitments stay,
-              but no new ones can exceed the cap.
+              Guests have claimed more of some items than you asked for. Their claims stay,
+              but nobody new can claim past the number you set.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -377,18 +417,27 @@ interface BringSuggestionsProps {
   live?: LiveBringList;
 }
 
+interface SuggestionRow {
+  key: string;
+  name: string;
+  detail: string | null;
+  removing: boolean;
+  remove: () => void;
+}
+
 /** The suggestions under a bring list: held in the form while creating, saved as they change once the event exists. */
 const BringSuggestions = ({ mode, draftItems, onDraftItemsChange, live }: BringSuggestionsProps) => {
   const [newItem, setNewItem] = useState("");
   const [newItemQty, setNewItemQty] = useState(1);
   const quantity = Math.min(Math.max(newItemQty, 1), 20);
+  const signup = mode === "signup";
 
   const addItem = async () => {
     const trimmed = newItem.trim();
     if (!trimmed) return;
     if (live) {
       if (live.adding) return;
-      if (!(await live.onAdd(trimmed, mode === "signup" ? quantity : 1))) return;
+      if (!(await live.onAdd(trimmed, signup ? quantity : 1))) return;
     } else {
       onDraftItemsChange([...draftItems, { name: trimmed, quantity }]);
     }
@@ -396,14 +445,35 @@ const BringSuggestions = ({ mode, draftItems, onDraftItemsChange, live }: BringS
     setNewItemQty(1);
   };
 
+  // Who claimed what is shown with each reply on the dashboard, so here an item
+  // only says how far it is covered.
+  const rows: SuggestionRow[] = live
+    ? live.items.map((item) => ({
+      key: item.id,
+      name: item.item_name,
+      detail: signup
+        ? `${item.committed_quantity} of ${item.target_quantity} claimed`
+        : item.committed_quantity > 0 ? `${item.committed_quantity} claimed` : null,
+      removing: live.deletingId === item.id,
+      remove: () => live.onDelete(item.id),
+    }))
+    : draftItems.map((item, index) => ({
+      key: `${item.name}-${index}`,
+      name: item.name,
+      detail: signup ? `${item.quantity} ${item.quantity === 1 ? "slot" : "slots"}` : null,
+      removing: false,
+      remove: () => onDraftItemsChange(draftItems.filter((_, i) => i !== index)),
+    }));
+
   return (
     <div>
       <Label htmlFor="new-bring-item">Suggestions</Label>
       <div className="mt-1.5 flex gap-2">
         <Input
           id="new-bring-item"
-          placeholder={mode === "signup" ? "Dessert, drinks, side dish" : "Salad, drinks, dessert"}
+          placeholder={signup ? "Dessert, drinks, side dish" : "Salad, drinks, dessert"}
           value={newItem}
+          enterKeyHint="done"
           onChange={(event) => setNewItem(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
@@ -411,16 +481,17 @@ const BringSuggestions = ({ mode, draftItems, onDraftItemsChange, live }: BringS
               void addItem();
             }
           }}
-          className="flex-1"
+          className="min-w-0 flex-1"
         />
-        {mode === "signup" && (
+        {signup && (
           <Input
             type="number"
+            inputMode="numeric"
             min={1}
             max={20}
             value={newItemQty}
             onChange={(event) => setNewItemQty(parseInt(event.target.value) || 1)}
-            className="w-20"
+            className="w-16 shrink-0"
             aria-label="Number of slots"
           />
         )}
@@ -429,78 +500,34 @@ const BringSuggestions = ({ mode, draftItems, onDraftItemsChange, live }: BringS
           variant="outline"
           size="icon"
           onClick={() => void addItem()}
-          disabled={live ? !newItem.trim() || live.adding : false}
+          disabled={!newItem.trim() || !!live?.adding}
           aria-label="Add bring list item"
         >
           <Plus />
         </Button>
       </div>
-      {live ? (
-        live.items.length > 0 && (
-          <ul className="mt-3 divide-y divide-border rounded-md border border-border">
-            {live.items.map((item) => {
-              const covered = mode === "signup" && item.committed_quantity >= item.target_quantity;
-              const notedCommitments = item.commitments.filter((commitment) => commitment.note);
-              return (
-                <li key={item.id} className="flex items-start justify-between gap-3 px-3 py-2.5 text-sm">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{item.item_name}</span>
-                      {mode === "signup" && (
-                        <Badge variant={covered ? "default" : "secondary"}>
-                          {item.committed_quantity}/{item.target_quantity} claimed
-                        </Badge>
-                      )}
-                    </div>
-                    {item.commitments.length > 0 && (
-                      <p className="mt-1 text-muted-foreground">
-                        {item.commitments.map((commitment) =>
-                          mode === "signup" && commitment.quantity > 1
-                            ? `${commitment.guest_name} ×${commitment.quantity}`
-                            : commitment.guest_name,
-                        ).join(", ")}
-                      </p>
-                    )}
-                    {notedCommitments.length > 0 && (
-                      <p className="mt-1 italic text-muted-foreground">
-                        {notedCommitments.map((commitment) =>
-                          `${commitment.guest_name}: “${commitment.note}”`,
-                        ).join(" · ")}
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className="shrink-0 rounded-sm p-1 text-muted-foreground hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                    disabled={live.deletingId === item.id}
-                    onClick={() => live.onDelete(item.id)}
-                    aria-label={`Remove ${item.item_name}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )
-      ) : (
-        draftItems.length > 0 && (
-          <ul className="mt-3 divide-y divide-border rounded-md border border-border">
-            {draftItems.map((item, index) => (
-              <li key={`${item.name}-${index}`} className="flex items-center gap-3 px-3 py-2 text-sm">
-                <span className="flex-1">{item.name}{mode === "signup" && item.quantity > 1 ? ` ×${item.quantity}` : ""}</span>
-                <button
-                  type="button"
-                  onClick={() => onDraftItemsChange(draftItems.filter((_, i) => i !== index))}
-                  className="rounded-sm p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-label={`Remove ${item.name}`}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )
+      {rows.length > 0 && (
+        <ul className="mt-3 divide-y divide-border border-y border-border">
+          {rows.map((row) => (
+            <li key={row.key} className="flex min-h-14 items-center gap-3 py-1.5">
+              <div className="min-w-0 flex-1">
+                <p className="break-words">{row.name}</p>
+                {row.detail && <p className="type-support text-muted-foreground">{row.detail}</p>}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="-mr-2.5 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                disabled={row.removing}
+                onClick={row.remove}
+                aria-label={`Remove ${row.name}`}
+              >
+                <X />
+              </Button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

@@ -27,9 +27,9 @@ const GuestVisibilityField = ({ value, onChange }: GuestVisibilityFieldProps) =>
       >
         <span className="flex items-center gap-2">
           <RadioGroupItem value={option.value} />
-          <span className="text-sm font-medium">{option.label}</span>
+          <span className="font-medium">{option.label}</span>
         </span>
-        <span className="mt-1.5 block pl-6 text-xs leading-5 text-muted-foreground">{option.description}</span>
+        <span className="mt-1 block pl-6 type-support text-muted-foreground">{option.description}</span>
       </label>
     ))}
   </RadioGroup>

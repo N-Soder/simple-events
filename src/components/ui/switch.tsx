@@ -3,13 +3,17 @@ import * as SwitchPrimitives from "@radix-ui/react-switch";
 
 import { cn } from "@/lib/utils";
 
+// The track is drawn by a pseudo-element across the middle of a 44px square, so
+// the switch looks the usual size while the whole square takes the tap, and the negative margin
+// keeps rows laid out as if it were 24px tall. Focus rings the thumb, because a
+// ring around the square would not follow the track's shape.
 const Switch = React.forwardRef<
   React.ElementRef<typeof SwitchPrimitives.Root>,
   React.ComponentPropsWithoutRef<typeof SwitchPrimitives.Root>
 >(({ className, ...props }, ref) => (
   <SwitchPrimitives.Root
     className={cn(
-      "peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors data-[state=checked]:bg-primary data-[state=unchecked]:bg-input focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50",
+      "group peer relative -my-2.5 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center before:absolute before:inset-x-0 before:top-2.5 before:h-6 before:rounded-full before:transition-colors before:content-[''] data-[state=checked]:before:bg-primary data-[state=unchecked]:before:bg-input focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
       className,
     )}
     {...props}
@@ -17,7 +21,7 @@ const Switch = React.forwardRef<
   >
     <SwitchPrimitives.Thumb
       className={cn(
-        "pointer-events-none block h-5 w-5 rounded-full bg-background shadow-lg ring-0 transition-transform data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0",
+        "pointer-events-none relative block h-5 w-5 rounded-full bg-background shadow-lg ring-0 ring-ring ring-offset-2 transition-transform group-focus-visible:ring-2 data-[state=checked]:translate-x-[1.375rem] data-[state=unchecked]:translate-x-0.5",
       )}
     />
   </SwitchPrimitives.Root>

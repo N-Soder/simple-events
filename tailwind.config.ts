@@ -6,6 +6,11 @@ export default {
   prefix: "",
   theme: {
     extend: {
+      // `touch:` styles phones and tablets by how they are driven rather than by
+      // width, for things like 44px hit areas that a mouse does not need.
+      screens: {
+        touch: { raw: "(pointer: coarse)" },
+      },
       // Mirrors the faces loaded in index.css, so `font-sans` / `font-serif`
       // resolve to the brand stack instead of Tailwind's defaults.
       fontFamily: {

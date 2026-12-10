@@ -231,14 +231,14 @@ const BannerField = ({ initialUrl = null, onChange, label = "Banner photo (optio
         {info && (
           <Popover>
             <PopoverTrigger
-              className="-my-1 flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              className="-my-3 -ml-2.5 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="About this image"
             >
-              <Info className="h-3.5 w-3.5" />
+              <Info className="h-4 w-4" aria-hidden="true" />
             </PopoverTrigger>
             <PopoverContent align="start" className="w-auto max-w-xs p-3">
-              <p className="text-xs font-medium">{info.measurements}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{info.note}</p>
+              <p className="type-support font-medium">{info.measurements}</p>
+              <p className="mt-1 type-support text-muted-foreground">{info.note}</p>
             </PopoverContent>
           </Popover>
         )}
@@ -348,7 +348,7 @@ const BannerField = ({ initialUrl = null, onChange, label = "Banner photo (optio
             </label>
             <button
               type="button"
-              className="mt-2 text-sm text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              className="mt-1 inline-flex min-h-11 items-center rounded-sm text-sm text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => setPresetsOpen(true)}
             >
               Or choose from the gallery

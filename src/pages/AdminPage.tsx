@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import type { FieldErrors } from "react-hook-form";
 import {
   AlertTriangle,
   ArrowUpRight,
   CalendarDays,
   Clock,
   MapPin,
-  Save,
   Shield,
   Trash2,
 } from "lucide-react";
@@ -49,7 +47,8 @@ import {
 } from "@/lib/api";
 import { FIXED_SLOT_MESSAGE, OPEN_LIST_MESSAGE } from "@/lib/bringList";
 import { formatEventDate } from "@/lib/eventDate";
-import { emptyEventForm, type EventFormOutput, type EventFormValues } from "@/lib/eventForm";
+import { DOCKED_SPACE_WITH_CAPTION, emptyEventForm, type EventFormOutput, type EventFormValues } from "@/lib/eventForm";
+import { cn } from "@/lib/utils";
 import { getMyEvent, removeMyEvent, RETENTION_DAYS, saveMyEvent, setMyEventGuestLink } from "@/lib/myEvents";
 import { formatTimeRange } from "@/lib/time";
 import { detectTimeZone } from "@/lib/timezone";
@@ -181,15 +180,16 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
   /**
    * Fetch the dashboard. The first load fills the form from the server; later
    * refreshes (after adding an item, deleting an RSVP, and so on) only update the
-   * lists and totals, so edits the host has not saved yet are left alone.
+   * lists and totals, so edits the host has not saved yet are left alone. A
+   * quiet load keeps the page on screen while it fetches.
    */
-  const loadData = async ({ refresh = false }: { refresh?: boolean } = {}) => {
+  const loadData = async ({ refresh = false, quiet = refresh }: { refresh?: boolean; quiet?: boolean } = {}) => {
     if (!id || !token) {
       setLoadFailure("invalid");
       setLoading(false);
       return;
     }
-    if (!refresh) setLoading(true);
+    if (!quiet) setLoading(true);
     try {
       const result = await getAdminEvent(id, token) as EventData;
       setData(result);
@@ -267,7 +267,8 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
       else if (password) setMyEventGuestLink(id, values.embed_password ? `${bareLink}#${password}` : bareLink);
 
       toast({ title: "Changes saved" });
-      await loadData();
+      // Refill the form from what was saved, without blanking the page.
+      await loadData({ quiet: true });
     } catch (error) {
       toast({
         title: "Couldn't save your changes",
@@ -276,12 +277,6 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
       });
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleInvalid = (errors: FieldErrors<EventFormValues>) => {
-    if (errors.name || errors.event_date) {
-      toast({ title: "Missing details", description: "An event needs a name and a date.", variant: "destructive" });
     }
   };
 
@@ -409,7 +404,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
         </div>
       )}
 
-      <div className="page-working pb-20 pt-10 sm:pt-14">
+      <div className={cn("page-working pb-20 pt-10 sm:pt-14", form.formState.isDirty && DOCKED_SPACE_WITH_CAPTION, "sm:pb-20")}>
         <section aria-labelledby="event-title" className="animate-rise">
           <div className="flex items-center gap-2 text-sm font-medium text-primary">
             <Shield className="h-4 w-4" />
@@ -631,13 +626,16 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
             )}
           </Section>
 
-          {/* The editing sections and their save button share a wrapper so the
-              sticky bar lets go once the last one is behind you. */}
           <EventForm
             state={formState}
-            mode="edit"
             onSubmit={handleSave}
-            onInvalid={handleInvalid}
+            submit={{
+              label: "Save changes",
+              busyLabel: "Saving…",
+              busy: saving,
+              caption: "Guests see your changes as soon as you save",
+              dockWhenDirty: true,
+            }}
             storedBannerUrl={data.event.banner_url}
             liveBringList={{
               items: data.bring_items,
@@ -646,17 +644,8 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
               onAdd: handleAddItem,
               onDelete: handleDeleteItem,
             }}
-            anchors={{ details: "event-details", banner: "event-banner", bringList: "bring-list", privacy: "access" }}
-            className="space-y-6 pb-20 sm:pb-0"
-          >
-            <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-20 rounded-lg border border-border bg-background/90 p-3 shadow-lg backdrop-blur-md sm:static sm:z-auto sm:flex sm:items-center sm:justify-between sm:gap-6 sm:bg-background sm:shadow-sm sm:backdrop-blur-none">
-              <p className="hidden text-sm text-muted-foreground sm:block">Guests see your changes as soon as you save.</p>
-              <Button type="submit" size="lg" disabled={saving} className="w-full px-8 sm:w-auto">
-                <Save className="h-4 w-4" />
-                {saving ? "Saving…" : "Save changes"}
-              </Button>
-            </div>
-          </EventForm>
+            anchors={{ details: "event-details", photo: "event-banner", bringList: "bring-list", privacy: "access" }}
+          />
 
           <Alert>
             <AlertTriangle className="h-4 w-4" />
