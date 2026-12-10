@@ -261,9 +261,26 @@ a created event beats any amount of persuasion.
   password field sets `enterKeyHint="go"` and does not autofocus on touch
   (`useCoarsePointer`), where the keyboard would cover the explanation.
 
-The event form's `FormSection`, `ToggleSection` and `DisclosureSection` are
-thin wrappers over a boxed `Section`, so Create and the dashboard stay the same
-form.
+### The event form
+
+Create and the dashboard render one `EventForm` (`src/components/EventForm.tsx`),
+with its state in `useEventForm` and its rules in `eventFormSchema`
+(`src/lib/eventForm.ts`). Don't add a field or a check to one page only: what
+really differs is passed in (the email field, the saved bring list with its
+claims, the stored banner, whether a password already exists).
+
+- **Details** is the one box. **Photo** and **Bring list** are plain rows whose
+  switch, named by the heading, opens a box; **Privacy** is a row that folds
+  open onto a box. Labels are text only.
+- Problems show under the field and focus moves to the first one. Never a
+  toast for a missing field.
+- **Submit row:** on a phone it is docked to the bottom edge (opaque, top
+  rule, safe-area padding, the one button) and the page is padded by
+  `DOCKED_SPACE` so nothing hides behind it; from `sm` it is the form's last
+  row. On the dashboard it docks only while something is unsaved.
+- Small text buttons (the time-zone line, "Add a link") take a 44px height
+  with `min-h-11`; the `touch:` variant (`@media (pointer: coarse)`) grows
+  toolbar and menu targets to 44px without changing the desktop layout.
 
 ---
 
@@ -298,6 +315,11 @@ The app-wide review resolved the previous high-priority backlog:
 - Shared controls now carry consistent 44px touch targets, focus treatment,
   and reduced-motion behaviour.
 
+The December 2026 review (`docs/superpowers/specs/2026-12-10-ui-review-design.md`)
+replaced the sticky footer and side rail with the docked submit bar, made the
+create form and the dashboard one component, and reordered the dashboard
+around sharing and replies.
+
 Future work should be added here only after verifying it against the live UI at
 320, 768, 1024, and 1440px, rather than inferred from component code alone.
 
@@ -323,4 +345,9 @@ Why things are the way they are, so they don't get undone by accident.
 | A GIF banner is uploaded untouched | A canvas only sees the first frame, so resizing one would quietly drop the animation that was the reason for choosing it. The crop control is hidden for GIFs for the same reason. |
 | No 12/24-hour switch on the guest page | Owner decision, 10 December 2026. It existed for a browser whose locale is wrong, at the cost of a control nobody was told about (a dotted underline with a tooltip a phone never shows). The RSVP request still sends `hour12`, from `prefers12Hour()`, because the confirmation email prints the time. |
 | No separate RSVP success screen | Owner decision, 10 December 2026. It was a second page that repeated the first and needed a button to get back. The "Your reply" block under the event details is the confirmation straight after sending, and the summary on every later visit, so the answer to "did I reply?" is always in the first screen. |
+| One event form for Create and the dashboard | The two copies had drifted (different required markers, validation and password copy). One component, one hook and one zod schema mean a rule changes in one place; real differences are props. |
+| Submit bar docked on phones, last row from `sm` | A floating translucent card hid fields behind it. A docked opaque bar with matching page padding keeps the one action in reach without covering anything. On the dashboard it appears only with unsaved changes, so its presence itself says "you have edits". |
+| Dashboard order: share, replies, edit, delete | Hosts open it to send the link and see who is coming. The guest link and its copy button are in the first phone screen; totals sit once, in the Replies heading; stat tiles, the top banner and the section nav were removed as repetition. The nav was dropped at every width, not kept for `lg`: the page is short enough without it. |
+| Reply actions in an overflow menu | Two unlabelled icons per row, one red, made every row look dangerous. The menu names both actions and removal still confirms. Who is bringing what is on the reply row, so the bring-list editor only shows counts. |
+| Rich-text editor and zone picker load on demand | They were a 535 kB chunk loaded before the first field. The editor loads behind a same-size placeholder; the zone picker only when the time-zone line is opened. |
 | Copy on the landing page is provisional | Written to fit the layout; not yet owner-approved wording. |

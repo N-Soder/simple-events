@@ -102,7 +102,8 @@ const RichTextToolbar = ({ editor, editorId, ariaLabel }: RichTextToolbarProps) 
       </ToolbarButton>
       <RichTextLinkControl editor={editor} editorId={editorId} active={state.isLink} />
 
-      <div className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
+      {/* Dropped on touch so five 44px buttons still fit a 320px phone on one row. */}
+      <div className="mx-1 h-5 w-px bg-border touch:hidden" aria-hidden="true" />
 
       <ToolbarButton
         label="Bulleted list"
