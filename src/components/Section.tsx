@@ -83,7 +83,7 @@ const Section = ({
               <button
                 type="button"
                 aria-describedby={description ? descriptionId : undefined}
-                className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center justify-between gap-4 rounded-md px-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="-mx-2 -my-2 flex min-h-11 w-[calc(100%+1rem)] items-center justify-between gap-4 rounded-md px-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {title}
                 <ChevronDown
@@ -112,7 +112,7 @@ const Section = ({
           <Heading id={headingId} className={headingClass}>{title}</Heading>
           {descriptionLine}
         </div>
-        {action && <div className="flex shrink-0 items-center pt-0.5">{action}</div>}
+        {action && <div className="flex max-w-full shrink-0 items-center pt-0.5">{action}</div>}
       </div>
       {children && <div className={bodyClass}>{children}</div>}
     </section>
