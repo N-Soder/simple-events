@@ -6,8 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { getEvent, submitRsvp, getRsvpByManageCode, updateRsvp, verifyPassword, ApiError, ReservedItem } from "@/lib/api";
-import { format } from "date-fns";
-import { formatEventTime, prefers12Hour } from "@/lib/time";
+import { formatEventDate } from "@/lib/eventDate";
+import { formatTimeRange, prefers12Hour } from "@/lib/time";
 import { detectTimeZone, offsetLabel, zoneCity } from "@/lib/timezone";
 import { displayHost, isSafeHttpUrl } from "@/lib/url";
 import { safeStorage } from "@/lib/storage";
@@ -595,7 +595,7 @@ const EventPage = () => {
           <div className="mt-6 grid gap-3 text-sm text-muted-foreground sm:grid-cols-2">
             <span className="flex min-h-11 items-center gap-2.5 rounded-md bg-muted/55 px-3.5">
               <CalendarDays className="h-4 w-4" />
-              {format(new Date(event.event_date + "T00:00:00"), "EEEE, MMMM d, yyyy")}
+              {formatEventDate(event.event_date)}
             </span>
             {event.event_time && (
               <button
@@ -606,8 +606,7 @@ const EventPage = () => {
                 onClick={() => setUse12Hour((v) => !v)}
               >
                 <Clock className="h-4 w-4" />
-                {formatEventTime(event.event_time, use12Hour)}
-                {event.event_end_time && ` – ${formatEventTime(event.event_end_time, use12Hour)}`}
+                {formatTimeRange(event.event_time, event.event_end_time, use12Hour)}
                 {zoneNote && <span className="text-muted-foreground/80">· {zoneNote}</span>}
               </button>
             )}

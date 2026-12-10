@@ -24,3 +24,44 @@ export function eventDateProblem(value: string, now?: Date): string | null {
   if (value > max) return "Pick a date within the next 3 years.";
   return null;
 }
+
+/**
+ * An event date ("YYYY-MM-DD") as the reader's locale writes it in full, such
+ * as "Wednesday 30 December 2026" in Australia or Britain and "Wednesday,
+ * December 30, 2026" in the US. Every page that shows a date goes through here
+ * so the same event never reads two ways.
+ *
+ * Older Intl data puts a comma after the weekday in en-GB ("Wednesday, 30
+ * December 2026"), which British and Australian style guides drop, so English
+ * day-first dates are joined without it. Anything that isn't a valid date is
+ * returned unchanged rather than as "Invalid Date".
+ */
+export function formatEventDate(
+  value: string,
+  { weekday = true, locale }: { weekday?: boolean; locale?: string } = {},
+): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return value;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (Number.isNaN(date.getTime()) || iso(date) !== value) return value;
+
+  let formatter: Intl.DateTimeFormat;
+  try {
+    formatter = new Intl.DateTimeFormat(locale, {
+      ...(weekday ? { weekday: "long" as const } : {}),
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+  } catch {
+    return value;
+  }
+  const parts = formatter.formatToParts(date);
+  const english = formatter.resolvedOptions().locale.toLowerCase().startsWith("en");
+  const types = parts.map((part) => part.type);
+  const dayFirst = types.indexOf("day") < types.indexOf("month");
+  if (!english || !dayFirst) return formatter.format(date);
+  return parts
+    .map((part, index) => (part.type === "literal" && parts[index - 1]?.type === "weekday" ? " " : part.value))
+    .join("");
+}

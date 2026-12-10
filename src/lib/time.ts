@@ -31,3 +31,18 @@ export function formatEventTime(time: string, use12Hour: boolean): string {
   }
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
+
+/**
+ * A start time and optional end time as one label, "17:00 – 22:30" or
+ * "5:00 PM – 10:30 PM", in the reader's 12/24-hour preference unless the
+ * caller says otherwise. Null when there is no start time.
+ */
+export function formatTimeRange(
+  start: string | null | undefined,
+  end: string | null | undefined,
+  use12Hour: boolean = prefers12Hour(),
+): string | null {
+  if (!start) return null;
+  const from = formatEventTime(start, use12Hour);
+  return end ? `${from} – ${formatEventTime(end, use12Hour)}` : from;
+}

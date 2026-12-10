@@ -63,9 +63,10 @@ import {
   OPEN_LIST_MESSAGE,
   type BringListMode,
 } from "@/lib/bringList";
-import { eventDateBounds, eventDateProblem } from "@/lib/eventDate";
+import { eventDateBounds, eventDateProblem, formatEventDate } from "@/lib/eventDate";
 import { DEFAULT_DURATION_HOURS } from "@/lib/ics";
 import { getMyEvent, removeMyEvent, RETENTION_DAYS, saveMyEvent, setMyEventGuestLink } from "@/lib/myEvents";
+import { formatTimeRange } from "@/lib/time";
 import { detectTimeZone } from "@/lib/timezone";
 import { isPasswordTooShort, PASSWORD_HINT, PASSWORD_TOO_SHORT } from "@/lib/password";
 import { normalizeUrl } from "@/lib/url";
@@ -103,21 +104,8 @@ interface EventData {
 function getExpiryDate(eventDate: string): string {
   const date = new Date(`${eventDate}T00:00:00`);
   date.setDate(date.getDate() + RETENTION_DAYS);
-  return date.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
-}
-
-function formatEventDate(eventDate: string): string {
-  return new Date(`${eventDate}T00:00:00`).toLocaleDateString(undefined, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
-
-function formatEventTime(start: string | null, end: string | null): string | null {
-  if (!start) return null;
-  return end ? `${start}–${end}` : start;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return formatEventDate(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`, { weekday: false });
 }
 
 /**
@@ -457,7 +445,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
   const totalAdults = activeRsvps.reduce((sum, rsvp) => sum + rsvp.adults, 0);
   const totalKids = activeRsvps.reduce((sum, rsvp) => sum + rsvp.kids, 0);
   const totalPeople = totalAdults + totalKids;
-  const eventTimeLabel = formatEventTime(data.event.event_time, data.event.event_end_time);
+  const eventTimeLabel = formatTimeRange(data.event.event_time, data.event.event_end_time);
   const committedItems = data.bring_items.reduce((sum, item) => sum + item.committed_quantity, 0);
   const manageLinkFor = (rsvp: EventData["rsvps"][number]) =>
     `${window.location.origin}/event/${id}#manage=${rsvp.id}.${rsvp.manage_code}`;

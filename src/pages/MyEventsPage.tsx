@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { ArrowRight, CalendarDays, Laptop, Shield, Trash2, Users } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
 import Section from "@/components/Section";
-import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -18,12 +17,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { CopyableLink } from "@/components/CopyButton";
 import { adminPath } from "@/lib/adminToken";
+import { formatEventDate } from "@/lib/eventDate";
 import { adminLinkFor, getMyEvents, removeMyEvent, StoredEvent } from "@/lib/myEvents";
-
-function formatEventDate(date: string): string {
-  const parsed = new Date(`${date}T00:00:00`);
-  return Number.isNaN(parsed.getTime()) ? date : format(parsed, "EEEE, MMMM d, yyyy");
-}
 
 function isPast(date: string, now = new Date()): boolean {
   const parsed = new Date(`${date}T23:59:59`);
