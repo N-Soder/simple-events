@@ -808,7 +808,8 @@ const EventPage = () => {
                   {replyAction.label}
                 </Button>
               )}
-              {!justSent && <AddToCalendarButton size="default" className="grow sm:grow-0" event={calendarEvent} />}
+              {/* Beside Reply the pair share the row; alone, it keeps its own width. */}
+              {!justSent && <AddToCalendarButton size="default" className={replySlotInView ? undefined : "grow sm:grow-0"} event={calendarEvent} />}
             </div>
           )}
         </header>
