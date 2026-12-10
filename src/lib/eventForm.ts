@@ -116,8 +116,8 @@ export const emptyEventForm = (overrides: Partial<EventFormValues> = {}): EventF
 /**
  * Bottom padding for a phone page while the form's submit row is docked to the
  * screen, so the last thing on the page can scroll clear of it: the page's own
- * 40px, then the bar's 12px padding twice and its 48px button, plus a 32px line
+ * 40px, then the bar's 12px padding twice and its 48px button, plus up to two 24px lines
  * when it has a caption. Pages switch it off from sm, where nothing is docked.
  */
 export const DOCKED_SPACE = "pb-[calc(7rem+env(safe-area-inset-bottom))]";
-export const DOCKED_SPACE_WITH_CAPTION = "pb-[calc(9rem+env(safe-area-inset-bottom))]";
+export const DOCKED_SPACE_WITH_CAPTION = "pb-[calc(10.5rem+env(safe-area-inset-bottom))]";

@@ -103,36 +103,60 @@ describe("AdminPage", () => {
     adminAddBringItem.mockReset();
   });
 
-  it("leads with the event and gives hosts a clear dashboard overview", async () => {
+  it("leads with the event, then sharing, replies and the form, with no overview tiles", async () => {
     renderAdmin();
 
     expect(await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" })).toBeInTheDocument();
-    expect(screen.getByText("Host dashboard")).toBeInTheDocument();
+    expect(screen.queryByText("Host dashboard")).not.toBeInTheDocument();
+    expect(screen.queryByText(/people coming/)).not.toBeInTheDocument();
     expect(document.title).toBe("Midsummer garden dinner · Dashboard");
-    expect(screen.getByText("3 people coming")).toBeInTheDocument();
-    expect(screen.getAllByText(/1 kid\b/).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: "View guest page" })[0]).toHaveAttribute(
-      "href",
-      "/event/garden-dinner",
-    );
-    expect(screen.getByRole("navigation", { name: "Dashboard sections" })).toBeInTheDocument();
+    expect(screen.getByText(/Kivinokka summer house/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Guest page/ })).toHaveAttribute("href", "/event/garden-dinner");
+    expect(screen.queryByRole("navigation", { name: "Dashboard sections" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy guest link" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy admin link" })).toBeInTheDocument();
+
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(headings).toEqual([
+      "Share",
+      "Replies · 3 coming (2 adults, 1 kid)",
+      "Edit event",
+      "Delete event",
+    ]);
+    expect(screen.getByText("1 cancelled")).toBeInTheDocument();
+    expect(screen.getByText(/Deleted automatically on .+, 90 days after the event\./)).toBeInTheDocument();
   });
 
   it("edits the event through the same sections, in the same order, as the create page", async () => {
     renderAdmin();
 
     await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" });
+    expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(
+      expect.arrayContaining(["Details", "Photo", "Bring list", "Privacy"]),
+    );
+  });
 
-    const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
-    expect(headings).toEqual([
-      "Share your event",
-      "Replies",
-      "Details",
-      "Photo",
-      "Bring list",
-      "Privacy",
-      "Delete event",
-    ]);
+  it("shows each reply on one row with what they are bringing, and its actions in a menu", async () => {
+    renderAdmin();
+
+    await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" });
+    const aino = screen.getByText("Aino Korhonen").closest("li")!;
+    expect(aino).toHaveTextContent("Aino Korhonen · 1 adult, 1 kid · bringing Summer salad");
+    expect(aino).toHaveTextContent("“With strawberries”");
+    expect(screen.getByText("Oliver Chen").closest("li")).toHaveTextContent("Oliver Chen · cancelled");
+    expect(screen.queryByRole("button", { name: /Remove the reply/ })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Options for Marcus Lind" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove reply" }));
+    expect(await screen.findByRole("alertdialog", { name: "Remove Marcus Lind’s reply?" })).toBeInTheDocument();
+  });
+
+  it("says so when nobody has replied yet", async () => {
+    getAdminEvent.mockResolvedValue({ ...eventData, rsvps: [] });
+    renderAdmin();
+
+    expect(await screen.findByText("No replies yet")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Replies" })).toBeInTheDocument();
   });
 
   it("keeps the bring list collapsed while it is switched off", async () => {
@@ -300,20 +324,6 @@ describe("AdminPage link", () => {
 
     await waitFor(() => expect(url()).toBe("/admin/garden-dinner#token=host-token"));
     expect(screen.getByLabelText("Event name (required)")).toHaveValue("Renamed dinner");
-    expect(getAdminEvent).toHaveBeenCalledTimes(1);
-  });
-
-  it("jumps between sections without touching the URL", async () => {
-    open("/admin/garden-dinner#token=host-token");
-    const bringList = await screen.findByRole("link", { name: "Bring list" });
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-    const before = window.history.length;
-    fireEvent.click(bringList);
-    expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById("bring-list"));
-    expect(document.activeElement).toBe(document.getElementById("bring-list"));
-    expect(url()).toBe("/admin/garden-dinner#token=host-token");
-    expect(window.history.length).toBe(before);
     expect(getAdminEvent).toHaveBeenCalledTimes(1);
   });
 

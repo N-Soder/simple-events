@@ -1,16 +1,12 @@
 import type { Config } from "tailwindcss";
 import tailwindcssAnimate from "tailwindcss-animate";
+import plugin from "tailwindcss/plugin";
 
 export default {
   content: ["./index.html", "./pages/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
   prefix: "",
   theme: {
     extend: {
-      // `touch:` styles phones and tablets by how they are driven rather than by
-      // width, for things like 44px hit areas that a mouse does not need.
-      screens: {
-        touch: { raw: "(pointer: coarse)" },
-      },
       // Mirrors the faces loaded in index.css, so `font-sans` / `font-serif`
       // resolve to the brand stack instead of Tailwind's defaults.
       fontFamily: {
@@ -74,5 +70,11 @@ export default {
       },
     },
   },
-  plugins: [tailwindcssAnimate],
+  plugins: [
+    tailwindcssAnimate,
+    // `touch:` styles phones and tablets by how they are driven rather than by
+    // width, for things like 44px hit areas that a mouse does not need. A
+    // variant rather than a screen, because a raw screen switches off max-sm:.
+    plugin(({ addVariant }) => addVariant("touch", "@media (pointer: coarse)")),
+  ],
 } satisfies Config;

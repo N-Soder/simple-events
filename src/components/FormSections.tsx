@@ -24,13 +24,15 @@ interface SectionProps {
   anchor?: string;
   title: string;
   description?: string;
+  /** 3 when the form sits inside a section of its own. */
+  headingLevel?: 2 | 3;
   className?: string;
   children: ReactNode;
 }
 
 /** A section that is always open, for details the event can't do without. */
-export const FormSection = ({ id, anchor, title, description, className, children }: SectionProps) => (
-  <Section variant="boxed" id={anchor} titleId={id} title={title} description={description} className={className}>
+export const FormSection = ({ id, anchor, title, description, headingLevel, className, children }: SectionProps) => (
+  <Section variant="boxed" id={anchor} titleId={id} title={title} description={description} headingLevel={headingLevel} className={className}>
     {children}
   </Section>
 );
@@ -55,10 +57,12 @@ export const ToggleSection = ({
   switchId,
   enabled,
   onEnabledChange,
+  headingLevel,
   className,
   children,
 }: ToggleSectionProps) => (
   <Section
+    headingLevel={headingLevel}
     id={anchor}
     titleId={id}
     title={title}
@@ -84,8 +88,9 @@ interface DisclosureSectionProps extends SectionProps {
 }
 
 /** A section that is always in play but folded away until it's wanted. */
-export const DisclosureSection = ({ id, anchor, title, description, open, onOpenChange, className, children }: DisclosureSectionProps) => (
+export const DisclosureSection = ({ id, anchor, title, description, open, onOpenChange, headingLevel, className, children }: DisclosureSectionProps) => (
   <Section
+    headingLevel={headingLevel}
     id={anchor}
     titleId={id}
     title={title}
@@ -108,7 +113,7 @@ interface OptionSectionProps {
 export const OptionSection = ({ title, description, className, children }: OptionSectionProps) => (
   <section className={cn("space-y-3", className)}>
     <div>
-      <h3 className="type-body font-semibold">{title}</h3>
+      <p className="type-body font-semibold">{title}</p>
       <p className="mt-0.5 type-support text-muted-foreground">{description}</p>
     </div>
     <div className="min-w-0">{children}</div>

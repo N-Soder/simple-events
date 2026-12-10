@@ -72,8 +72,8 @@ interface EventFormProps {
   storedBannerUrl?: string | null;
   /** The "email me the links" field, where this deployment can send email. */
   email?: { ref: Ref<EmailFieldHandle>; siteKey: string };
-  /** Section anchors for in-page navigation. */
-  anchors?: { details: string; photo: string; bringList: string; privacy: string };
+  /** 3 when the form sits under a heading of its own. */
+  headingLevel?: 2 | 3;
   className?: string;
   /** Short lines under the submit row. */
   children?: ReactNode;
@@ -100,7 +100,7 @@ const EventForm = ({
   liveBringList,
   storedBannerUrl = null,
   email,
-  anchors,
+  headingLevel = 2,
   className,
   children,
 }: EventFormProps) => {
@@ -138,7 +138,7 @@ const EventForm = ({
 
   return (
     <form onSubmit={submit(onSubmit, onInvalid)} className={cn("min-w-0 space-y-6", className)} noValidate>
-      <FormSection id="details-heading" anchor={anchors?.details} title="Details">
+      <FormSection id="details-heading" headingLevel={headingLevel} title="Details">
         <div className="space-y-6">
           <div>
             <Label htmlFor="name">Event name <RequiredMark /></Label>
@@ -247,7 +247,7 @@ const EventForm = ({
 
       <ToggleSection
         id="photo-heading"
-        anchor={anchors?.photo}
+        headingLevel={headingLevel}
         title="Photo"
         description="A wide photo across the top of the guest page."
         switchId="banner-enabled"
@@ -259,7 +259,7 @@ const EventForm = ({
 
       <ToggleSection
         id="bring-list-heading"
-        anchor={anchors?.bringList}
+        headingLevel={headingLevel}
         title="Bring list"
         description="Food, drinks or anything else guests can bring."
         switchId="bring-list-enabled"
@@ -290,7 +290,7 @@ const EventForm = ({
 
       <DisclosureSection
         id="privacy-heading"
-        anchor={anchors?.privacy}
+        headingLevel={headingLevel}
         title="Privacy"
         description="A password, and what guests see of each other’s replies."
         open={privacyOpen}
