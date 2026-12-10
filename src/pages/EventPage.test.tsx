@@ -143,7 +143,7 @@ describe("EventPage", () => {
     });
     renderEvent();
 
-    fireEvent.click(await screen.findByRole("button", { name: /Edit/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change reply" }));
     // Ada holds both slots, so the item must read as hers, not as full.
     expect(screen.queryByText("Full")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Bring one more Chairs" })).toBeDisabled();
@@ -183,7 +183,7 @@ describe("EventPage", () => {
 
     fireEvent.change(await screen.findByLabelText(/Your name/), { target: { value: "Ada" } });
     fireEvent.change(await screen.findByLabelText(/Email me a confirmation/), { target: { value: "ada@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send RSVP" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("We’ve emailed your confirmation to ada@example.com.");
     expect(api.submitRsvp.mock.calls[0][0]).toMatchObject({
@@ -200,7 +200,7 @@ describe("EventPage", () => {
 
     fireEvent.change(await screen.findByLabelText(/Your name/), { target: { value: "Ada" } });
     fireEvent.change(await screen.findByLabelText(/Email me a confirmation/), { target: { value: "ada@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send RSVP" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("We couldn’t send the email. Save the link below instead.");
   });
@@ -216,16 +216,16 @@ describe("EventPage", () => {
     fireEvent.change(await screen.findByLabelText(/Your name/), { target: { value: "Ada" } });
     const email = await screen.findByLabelText(/Email me a confirmation/);
     fireEvent.change(email, { target: { value: "not-an-address" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send RSVP" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
     expect(await screen.findByText(/Enter a valid email address/)).toBeInTheDocument();
     expect(api.submitRsvp).not.toHaveBeenCalled();
 
     fireEvent.change(email, { target: { value: "ada@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send RSVP" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
     await waitFor(() => expect(api.submitRsvp).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Send RSVP" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send reply" })).toBeEnabled());
 
-    fireEvent.click(screen.getByRole("button", { name: "Send RSVP" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
     expect(await screen.findByText(/We’ve emailed your confirmation to/)).toBeInTheDocument();
     expect(api.submitRsvp).toHaveBeenCalledTimes(2);
   });

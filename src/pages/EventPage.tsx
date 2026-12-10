@@ -322,14 +322,14 @@ const EventPage = () => {
     if (got < requested) {
       toast({
         title: "Some items were just taken",
-        description: "Your RSVP is saved, but not everything you picked could be reserved. Edit your reply to choose something else.",
+        description: "Your reply is saved, but not everything you picked could be reserved. Change your reply to choose something else.",
       });
     }
   };
 
-  const showRequestError = (error: unknown) => {
-    const message = error instanceof Error ? error.message : "Something went wrong";
-    toast({ title: "Error", description: message, variant: "destructive" });
+  const showRequestError = (title: string, error: unknown) => {
+    const message = error instanceof Error ? error.message : "Check your connection and try again.";
+    toast({ title, description: message, variant: "destructive" });
     // A full slot means our copy of the bring list is out of date.
     if (error instanceof ApiError && error.status === 409) loadEvent(accessToken);
   };
@@ -378,7 +378,7 @@ const EventPage = () => {
     } catch (error: unknown) {
       // A bot-check token only works once, so get a new one for the retry.
       emailRef.current?.reset();
-      showRequestError(error);
+      showRequestError("Couldn't send your reply", error);
     } finally {
       setSubmittingRsvp(false);
     }
@@ -403,7 +403,7 @@ const EventPage = () => {
         custom_items,
       });
 
-      toast({ title: "RSVP updated" });
+      toast({ title: "Reply saved" });
       warnIfShort(requested, result.reserved ?? []);
       setEditMode(false);
       setSelectedCounts(new Map());
@@ -412,7 +412,7 @@ const EventPage = () => {
       setCustomItemInput("");
       await loadEvent(accessToken);
     } catch (error: unknown) {
-      showRequestError(error);
+      showRequestError("Couldn't save your changes", error);
     } finally {
       setSubmittingRsvp(false);
     }
@@ -460,10 +460,10 @@ const EventPage = () => {
         event_id: id,
         cancelled,
       });
-      toast({ title: cancelled ? "RSVP cancelled" : "Welcome back! Your RSVP is active again." });
+      toast({ title: cancelled ? "Reply cancelled" : "You're back on the guest list" });
       await loadEvent(accessToken);
     } catch (error: unknown) {
-      showRequestError(error);
+      showRequestError(cancelled ? "Couldn't cancel your reply" : "Couldn't restore your reply", error);
     } finally {
       setUpdatingRsvp(false);
     }
@@ -659,7 +659,7 @@ const EventPage = () => {
           <Section
             variant="boxed"
             className="mt-6 sm:mt-8"
-            title={isEditing ? "Update your RSVP" : "Can you make it?"}
+            title={isEditing ? "Change your reply" : "Can you make it?"}
             description={isEditing ? undefined : "Add everyone included in your reply."}
           >
             <form onSubmit={isEditing ? handleEditRsvp : handleRsvp} className="space-y-6">
@@ -718,7 +718,7 @@ const EventPage = () => {
                   </Button>
                 )}
                 <Button type="submit" className="flex-1" disabled={submittingRsvp}>
-                  {submittingRsvp ? "Saving…" : isEditing ? "Update RSVP" : "Send RSVP"}
+                  {submittingRsvp ? "Saving…" : isEditing ? "Save reply" : "Send reply"}
                 </Button>
               </div>
             </form>

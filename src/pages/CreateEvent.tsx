@@ -189,8 +189,8 @@ const Index = () => {
     } catch (err: unknown) {
       // A bot-check token only works once, so get a new one for the retry.
       emailRef.current?.reset();
-      const message = err instanceof Error ? err.message : "Something went wrong";
-      toast({ title: "Error creating event", description: message, variant: "destructive" });
+      const message = err instanceof Error ? err.message : "Check your connection and try again.";
+      toast({ title: "Couldn't create the event", description: message, variant: "destructive" });
     } finally {
       setIsSubmitting(false);
     }
@@ -307,7 +307,7 @@ const Index = () => {
                   ariaLabel="Message for guests"
                   value={bringListMessage}
                   onChange={setBringListMessage}
-                  placeholder="Message shown above the bring list..."
+                  placeholder="Message shown above the bring list…"
                   rows={2}
                 />
               </div>
@@ -316,7 +316,7 @@ const Index = () => {
                 <div className="mt-1.5 flex gap-2">
                   <Input id="new-bring-item" placeholder={bringListMode === "signup" ? "Dessert, drinks, side dish" : "Salad, drinks, dessert"} value={newItem} onChange={(event) => setNewItem(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addItem(); } }} className="flex-1" />
                   {bringListMode === "signup" && <Input type="number" min={1} max={20} value={newItemQty} onChange={(event) => setNewItemQty(parseInt(event.target.value) || 1)} className="w-20" aria-label="Number of slots" />}
-                  <Button type="button" variant="outline" size="icon" onClick={addItem} aria-label="Add bring-list item"><Plus /></Button>
+                  <Button type="button" variant="outline" size="icon" onClick={addItem} aria-label="Add bring list item"><Plus /></Button>
                 </div>
                 {bringItems.length > 0 && (
                   <ul className="mt-3 divide-y divide-border rounded-md border border-border">

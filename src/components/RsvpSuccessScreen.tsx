@@ -32,7 +32,7 @@ const RsvpSuccessScreen = ({
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(manageUrl);
-      toast({ title: "Manage link copied" });
+      toast({ title: "Edit link copied" });
     } catch {
       toast({ title: "Couldn't copy", description: "Please copy the link manually.", variant: "destructive" });
     }
@@ -54,7 +54,7 @@ const RsvpSuccessScreen = ({
         )}
       </div>
 
-      <Section variant="boxed" className="mt-9" title="Your RSVP">
+      <Section variant="boxed" className="mt-9" title="Your reply">
         <dl className="divide-y divide-border">
           <div className="flex justify-between gap-4 pb-3">
             <dt className="text-muted-foreground">Name</dt>
@@ -83,14 +83,14 @@ const RsvpSuccessScreen = ({
         variant="boxed"
         className="mt-4"
         title="Your private edit link"
-        description="You can edit your RSVP from this device at any time. To edit from another device, save the link below, or contact the host."
+        description="You can change your reply from this device at any time. To edit from another device, save the link below, or contact the host."
       >
         <button
           type="button"
           className="flex min-h-11 w-full items-center gap-2 rounded-md bg-muted px-3 py-2 text-left font-mono text-xs transition-colors hover:bg-muted/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           title="Copy link"
           onClick={copyLink}
-          aria-label="Copy private RSVP edit link"
+          aria-label="Copy your private edit link"
         >
           <span className="flex-1 truncate text-muted-foreground">
             {(() => {

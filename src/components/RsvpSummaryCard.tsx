@@ -39,15 +39,15 @@ const RsvpSummaryCard = ({
       <Section
         variant="boxed"
         className="mt-6"
-        title={<>Your RSVP <span className="ml-1 text-sm font-medium text-muted-foreground">Cancelled</span></>}
+        title={<>Your reply <span className="ml-1 text-sm font-medium text-muted-foreground">Cancelled</span></>}
         action={onReRsvp && (
           <Button variant="outline" size="sm" onClick={onReRsvp}>
             <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-            Re-RSVP
+            Reply again
           </Button>
         )}
       >
-        <p className="text-muted-foreground">You cancelled your RSVP for this event.</p>
+        <p className="text-muted-foreground">You cancelled your reply to this event.</p>
       </Section>
     );
   }
@@ -56,30 +56,30 @@ const RsvpSummaryCard = ({
     <Section
       variant="boxed"
       className="mt-6"
-      title="Your RSVP"
+      title="Your reply"
       action={
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={onEdit}>
             <Pencil className="mr-1.5 h-3.5 w-3.5" />
-            Edit
+            Change reply
           </Button>
           {onCancel && (
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button variant="outline" size="sm" className="text-destructive border-destructive/30 hover:bg-destructive/10">
                   <XCircle className="mr-1.5 h-3.5 w-3.5" />
-                  Cancel RSVP
+                  Cancel reply
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Cancel your RSVP?</AlertDialogTitle>
+                  <AlertDialogTitle>Cancel your reply?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    This will cancel your RSVP and release any items you claimed. You can always re-RSVP later.
+                    This cancels your reply and releases anything you said you would bring. You can reply again later.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel>Keep RSVP</AlertDialogCancel>
+                  <AlertDialogCancel>Keep reply</AlertDialogCancel>
                   <AlertDialogAction onClick={onCancel} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                     Yes, cancel
                   </AlertDialogAction>

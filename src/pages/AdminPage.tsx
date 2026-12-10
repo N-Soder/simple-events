@@ -108,6 +108,10 @@ function getExpiryDate(eventDate: string): string {
   return formatEventDate(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`, { weekday: false });
 }
 
+/** The server's explanation of a failed request, which becomes a toast's description. */
+const errorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : "Check your connection and try again.";
+
 /**
  * Jump to a section without changing the URL: its fragment holds the admin
  * token, so an ordinary "#section" link would throw that away.
@@ -183,7 +187,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
 
   /**
    * Fetch the dashboard. The first load fills the form from the server; later
-   * refreshes (after adding an item, deleting an RSVP, ...) only update the
+   * refreshes (after adding an item, deleting an RSVP, and so on) only update the
    * lists and totals, so edits the host has not saved yet are left alone.
    */
   const loadData = async ({ refresh = false }: { refresh?: boolean } = {}) => {
@@ -303,12 +307,12 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
       if (password === null) setMyEventGuestLink(id, bareLink);
       else if (password) setMyEventGuestLink(id, embedPassword ? `${bareLink}#${password}` : bareLink);
 
-      toast({ title: "Event updated!" });
+      toast({ title: "Changes saved" });
       await loadData();
     } catch (error) {
       toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Something went wrong",
+        title: "Couldn't save your changes",
+        description: errorMessage(error),
         variant: "destructive",
       });
     } finally {
@@ -346,8 +350,8 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
       await loadData({ refresh: true });
     } catch (error) {
       toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Something went wrong",
+        title: "Couldn't add that item",
+        description: errorMessage(error),
         variant: "destructive",
       });
     } finally {
@@ -363,8 +367,8 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
       await loadData({ refresh: true });
     } catch (error) {
       toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Something went wrong",
+        title: "Couldn't remove that item",
+        description: errorMessage(error),
         variant: "destructive",
       });
     } finally {
@@ -380,8 +384,8 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
       await loadData({ refresh: true });
     } catch (error) {
       toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Something went wrong",
+        title: "Couldn't remove that reply",
+        description: errorMessage(error),
         variant: "destructive",
       });
     } finally {
@@ -398,8 +402,8 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
       navigate("/", { replace: true });
     } catch (error) {
       toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Something went wrong",
+        title: "Couldn't delete the event",
+        description: errorMessage(error),
         variant: "destructive",
       });
       setDeleting(false);
@@ -430,7 +434,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
           <p className="mt-3 text-muted-foreground">
             Check that you copied the whole link, including the private token at the end.
           </p>
-          <Button asChild className="mt-6"><Link to="/my-events">Go to my events</Link></Button>
+          <Button asChild className="mt-6"><Link to="/my-events">Go to your events</Link></Button>
         </div>
       </main>
     );
@@ -501,10 +505,10 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
             </p>
           </div>
           <div className="border-t p-5 sm:border-l sm:border-t-0 sm:p-6">
-            <p className="text-sm text-muted-foreground">Responses</p>
+            <p className="text-sm text-muted-foreground">Replies</p>
             <p className="mt-1 font-serif text-3xl tabular-nums">{activeRsvps.length}</p>
             <p className="mt-1 text-sm font-medium">
-              {totalAdults} {totalAdults === 1 ? "adult" : "adults"} · {totalKids} {totalKids === 1 ? "child" : "children"}
+              {totalAdults} {totalAdults === 1 ? "adult" : "adults"} · {totalKids} {totalKids === 1 ? "kid" : "kids"}
             </p>
           </div>
           <div className="border-t p-5 sm:border-l sm:border-t-0 sm:p-6">
@@ -598,15 +602,15 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
 
           <Section
             id="guests"
-            title="Guest responses"
-            description={`${activeRsvps.length} active ${activeRsvps.length === 1 ? "response" : "responses"} · ${totalPeople} people`}
+            title="Replies"
+            description={`${activeRsvps.length} active ${activeRsvps.length === 1 ? "reply" : "replies"} · ${totalPeople} ${totalPeople === 1 ? "person" : "people"}`}
             action={data.rsvps.length !== activeRsvps.length && (
               <Badge variant="secondary">{data.rsvps.length - activeRsvps.length} cancelled</Badge>
             )}
           >
             {data.rsvps.length === 0 ? (
               <div>
-                <p className="font-medium">No responses yet</p>
+                <p className="font-medium">No replies yet</p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Share the guest link when you're ready to invite people.
                 </p>
@@ -634,7 +638,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
                         </div>
                         <p className="mt-0.5 text-sm text-muted-foreground">
                           {rsvp.adults} {rsvp.adults === 1 ? "adult" : "adults"}
-                          {rsvp.kids > 0 ? ` · ${rsvp.kids} ${rsvp.kids === 1 ? "child" : "children"}` : ""}
+                          {rsvp.kids > 0 ? ` · ${rsvp.kids} ${rsvp.kids === 1 ? "kid" : "kids"}` : ""}
                         </p>
                       </div>
                     </div>
@@ -642,8 +646,8 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
                       <CopyButton
                         variant="ghost"
                         value={manageLinkFor(rsvp)}
-                        label={`Copy manage link for ${rsvp.guest_name}`}
-                        successMessage={`Manage link copied for ${rsvp.guest_name}`}
+                        label={`Copy edit link for ${rsvp.guest_name}`}
+                        successMessage={`Edit link copied for ${rsvp.guest_name}`}
                       />
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
@@ -652,16 +656,16 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
                             size="icon"
                             className="text-destructive"
                             disabled={deletingRsvpId === rsvp.id}
-                            aria-label={`Remove RSVP for ${rsvp.guest_name}`}
+                            aria-label={`Remove the reply from ${rsvp.guest_name}`}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </AlertDialogTrigger>
                         <AlertDialogContent>
                           <AlertDialogHeader>
-                            <AlertDialogTitle>Remove {rsvp.guest_name}'s RSVP?</AlertDialogTitle>
+                            <AlertDialogTitle>Remove {rsvp.guest_name}'s reply?</AlertDialogTitle>
                             <AlertDialogDescription>
-                              This permanently deletes their response and bring list commitments. This cannot be undone.
+                              This permanently deletes their reply and bring list commitments. This cannot be undone.
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
@@ -670,7 +674,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
                               onClick={() => handleDeleteRsvp(rsvp.id)}
                               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                             >
-                              Remove RSVP
+                              Remove reply
                             </AlertDialogAction>
                           </AlertDialogFooter>
                         </AlertDialogContent>
@@ -799,7 +803,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
                     ariaLabel="Message for guests"
                     value={bringListMessage}
                     onChange={setBringListMessage}
-                    placeholder="Message shown above the bring list..."
+                    placeholder="Message shown above the bring list…"
                     rows={2}
                   />
                 </div>
@@ -836,7 +840,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
                       size="icon"
                       onClick={handleAddItem}
                       disabled={!newItem.trim() || addingItem}
-                      aria-label="Add bring-list item"
+                      aria-label="Add bring list item"
                     >
                       <Plus />
                     </Button>

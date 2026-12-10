@@ -13,7 +13,7 @@ const REASSURANCES = ["Guests only need the link", "Nothing to install", "Delete
 const STEPS = [
   ["01", "Add the details", "A date is enough to begin. Add a place, photo, password or bring list only if you need them."],
   ["02", "Send one link", "The page carries the plan. No app to download and no account to explain."],
-  ["03", "Get clear replies", "Guests RSVP by name and can change their answer later from their own link."],
+  ["03", "Get clear replies", "Guests reply by name and can change their answer later from their own link."],
 ];
 
 const LandingPage = () => {

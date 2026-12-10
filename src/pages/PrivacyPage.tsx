@@ -95,7 +95,7 @@ const PrivacyPage = () => (
         <List>
           <li>Automatically, {RETENTION_DAYS} days after the event date: the event, every reply, the bring list and the banner.</li>
           <li>Straight away, if the host deletes the event from its dashboard.</li>
-          <li>A guest can cancel their reply from their edit link. The reply is kept, marked as cancelled, until the event is deleted, and their bring-list items are released. A host can remove any reply.</li>
+          <li>A guest can cancel their reply from their edit link. The reply is kept, marked as cancelled, until the event is deleted, and their bring list items are released. A host can remove any reply.</li>
         </List>
         <p>Cloudflare’s database recovery backups may still hold deleted data, including those fingerprints and keys, for up to 30 days before it’s gone for good.</p>
       </PolicySection>
