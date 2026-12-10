@@ -69,6 +69,63 @@
   }
 }
 
+/*
+ * The design system's named sizes. Components reach for these names, never for
+ * a raw text size or max width, so a new screen picks up the same scale and the
+ * same two page widths without anyone having to remember the numbers.
+ *
+ * Type roles (face, size, weight and leading in one class):
+ *   .type-display  the event name and the landing question; clamp() so a long
+ *                  name never makes the page wider than a phone
+ *   .type-title    the one h1 on every other page
+ *   .type-section  every h2 inside a page; sans, because the serif is kept for
+ *                  names and page titles
+ *   .type-body     paragraphs, list rows, inputs
+ *   .type-support  help text, metadata, secondary rows; 14px is the floor for
+ *                  anything a person reads to act
+ *
+ * Page measures (centred, with the side gutter, so a header and the page under
+ * it line up when they use the same one):
+ *   .page-reading  672px: guest page, created, Your events, privacy, errors
+ *   .page-working  768px: the create form and the dashboard
+ *
+ * Radius: rounded-lg for sections and dialogs, rounded-md for controls,
+ * rounded-full for badges and switches. Sections carry no shadow.
+ */
+@layer components {
+  .type-display {
+    font-family: 'DM Serif Display', serif;
+    font-weight: 400;
+    font-size: clamp(2.25rem, 1.5rem + 3.5vw, 3.5rem);
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+  }
+
+  .type-title {
+    @apply font-serif text-[1.75rem] font-normal leading-tight tracking-[-0.02em] sm:text-[2.25rem];
+  }
+
+  .type-section {
+    @apply font-sans text-lg font-semibold leading-7 tracking-normal;
+  }
+
+  .type-body {
+    @apply font-sans text-base leading-7;
+  }
+
+  .type-support {
+    @apply font-sans text-sm leading-6;
+  }
+
+  .page-reading {
+    @apply mx-auto w-full max-w-2xl px-4 sm:px-6;
+  }
+
+  .page-working {
+    @apply mx-auto w-full max-w-3xl px-4 sm:px-6;
+  }
+}
+
 @layer components {
   .page-texture {
     background-image:
