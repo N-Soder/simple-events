@@ -8,9 +8,16 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="alternate icon" href="/favicon.ico" sizes="any" />
     <meta name="author" content="Nick Söderholm" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=DM+Serif+Display&display=swap" rel="stylesheet" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Matches --background in index.css, so the browser chrome on a phone
+         blends into the page. The app is light only. -->
+    <meta name="theme-color" content="#fdfcfc" />
+    <meta name="color-scheme" content="light" />
+    <!-- Only the two faces used above the fold are preloaded; the italic and
+         the latin-ext files are fetched when a page needs them. crossorigin is
+         required for font preloads even when they are same-origin. -->
+    <link rel="preload" href="/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/dm-serif-display-latin.woff2" as="font" type="font/woff2" crossorigin />
 
     <!-- social-preview:start -->
     <!--

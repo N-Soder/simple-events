@@ -33,4 +33,9 @@ describe("PrivacyPage", () => {
     expect(screen.getByText(new RegExp(`${RETENTION_DAYS} days after the event date`))).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "privacy@soderholm.app" })).toHaveAttribute("href", "mailto:privacy@soderholm.app");
   });
+
+  it("lists no third-party font service, because the typefaces are served from this site", () => {
+    expect(screen.queryByText(/Google Fonts/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Last updated 10 December 2026/)).toBeInTheDocument();
+  });
 });
