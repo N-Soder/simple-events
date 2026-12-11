@@ -165,7 +165,8 @@ A fixed vocabulary, so one thing is never called two names:
 Dates and times go through one helper each, in the reader's locale:
 `formatEventDate` in `src/lib/eventDate.ts` ("Wednesday 30 December 2026" in
 Australia and Britain) and `formatTimeRange` in `src/lib/time.ts`, which
-follows the reader's 12 or 24-hour preference.
+follows the reader's 12 or 24-hour preference. There is no switch to change
+it.
 
 ---
 
@@ -243,6 +244,23 @@ a created event beats any amount of persuasion.
 - No section numbers and no icon chip beside the heading. Rows inside a
   section are separated by rules (`divide-y`), never by their own borders.
 
+### Controls
+
+- **Checkbox rows** use `ui/checkbox.tsx` inside a `label` that spans the row,
+  at least 56px tall, separated by rules. Supporting text under the name
+  (who is bringing it, "1 of 3") is `type-support`. A row that cannot be
+  picked says so in words ("Full") at normal contrast; it is never faded.
+- **Copy buttons** confirm in place: the icon becomes a tick and, with
+  `showLabel`, the label reads "Copied". They do not also toast.
+- **Dialogs** are inset 16px from the screen edges on a phone, `rounded-lg`,
+  over a 50% black overlay, with a sans `type-section` title. The safe action
+  comes first in the DOM and tab order, the destructive one last.
+- **Required** fields say "(required)" in the label and carry
+  `aria-required`; optional fields are not marked.
+- Name fields set `autoComplete="name"` and `autoCapitalize="words"`; a lone
+  password field sets `enterKeyHint="go"` and does not autofocus on touch
+  (`useCoarsePointer`), where the keyboard would cover the explanation.
+
 The event form's `FormSection`, `ToggleSection` and `DisclosureSection` are
 thin wrappers over a boxed `Section`, so Create and the dashboard stay the same
 form.
@@ -303,4 +321,6 @@ Why things are the way they are, so they don't get undone by accident.
 | Banner dimensions and file size sit behind an info button | A host setting up a barbecue does not need a file size in their eyeline, and an always-visible caption made the field read like an upload tool. The detail stays reachable, because it is the only place the resize is visible to someone wondering why their photo looks softer than the original. Same instinct as `TimeZoneNote`: explain only once someone asks. The empty dropzone says nothing about sizes at all, and the wording inside the popover is deliberately light-hearted — both were owner calls, not accidents. |
 | The crop shows the whole photo with the discarded part dimmed, and the frame is not resizable | Hiding the overflow, as the first version did, meant choosing a crop blind: you could not see the sky you were cutting off. Dimming instead is what iOS Photos, Instagram and X all do. Resizable corner handles were considered and rejected — the ratio is not the host's to choose, so a locked-ratio marquee is only a zoom control with worse ergonomics, and handles are a poor target for a thumb. Stage and frame stay a fixed size at every zoom level, so nothing in the layout moves; only what sits in the margins changes. |
 | A GIF banner is uploaded untouched | A canvas only sees the first frame, so resizing one would quietly drop the animation that was the reason for choosing it. The crop control is hidden for GIFs for the same reason. |
+| No 12/24-hour switch on the guest page | Owner decision, 10 December 2026. It existed for a browser whose locale is wrong, at the cost of a control nobody was told about (a dotted underline with a tooltip a phone never shows). The RSVP request still sends `hour12`, from `prefers12Hour()`, because the confirmation email prints the time. |
+| No separate RSVP success screen | Owner decision, 10 December 2026. It was a second page that repeated the first and needed a button to get back. The "Your reply" block under the event details is the confirmation straight after sending, and the summary on every later visit, so the answer to "did I reply?" is always in the first screen. |
 | Copy on the landing page is provisional | Written to fit the layout; not yet owner-approved wording. |
