@@ -51,7 +51,7 @@ const RichTextLinkControl = ({ editor, editorId, active }: RichTextLinkControlPr
           variant="ghost"
           size="icon"
           className={cn(
-            "h-8 w-8 text-muted-foreground hover:text-foreground",
+            "h-8 w-8 text-muted-foreground hover:text-foreground touch:h-11 touch:w-11",
             active && "bg-accent text-accent-foreground",
           )}
           aria-label="Add link"
@@ -63,7 +63,7 @@ const RichTextLinkControl = ({ editor, editorId, active }: RichTextLinkControlPr
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-80 p-3"
+        className="w-[min(20rem,calc(100vw-2rem))] p-3"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           requestAnimationFrame(() => inputRef.current?.focus());
@@ -76,7 +76,7 @@ const RichTextLinkControl = ({ editor, editorId, active }: RichTextLinkControlPr
             applyLink();
           }}
         >
-          <Label htmlFor={`${editorId}-link`} className="text-xs font-medium">
+          <Label htmlFor={`${editorId}-link`}>
             Link address
           </Label>
           <div className="mt-1.5 flex gap-2">
@@ -89,9 +89,8 @@ const RichTextLinkControl = ({ editor, editorId, active }: RichTextLinkControlPr
               value={url}
               onChange={(event) => setUrl(event.target.value)}
               placeholder="example.com"
-              className="h-9"
             />
-            <Button type="submit" size="sm" className="h-9">
+            <Button type="submit">
               Apply
             </Button>
           </div>
@@ -100,10 +99,10 @@ const RichTextLinkControl = ({ editor, editorId, active }: RichTextLinkControlPr
               type="button"
               variant="ghost"
               size="sm"
-              className="mt-2 h-8 px-2 text-muted-foreground"
+              className="mt-2 px-2 text-muted-foreground"
               onClick={removeLink}
             >
-              <Unlink className="h-3.5 w-3.5" />
+              <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
               Remove link
             </Button>
           )}

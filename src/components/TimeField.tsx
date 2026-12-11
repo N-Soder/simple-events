@@ -252,7 +252,7 @@ const TimeCombobox = ({
 
   return (
     <div ref={containerRef} className="relative mt-1.5">
-      <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
       <Input
         id={id}
         ref={inputRef}
@@ -326,7 +326,7 @@ const TimeCombobox = ({
               >
                 <span>{label(time)}</span>
                 {relativeTo && (
-                  <span className="ml-3 text-xs text-muted-foreground">
+                  <span className="ml-3 text-sm text-muted-foreground">
                     {formatDuration(minutesBetween(relativeTo, time))}
                   </span>
                 )}

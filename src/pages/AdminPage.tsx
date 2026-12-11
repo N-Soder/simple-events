@@ -1,32 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import {
-  AlertTriangle,
-  ArrowUpRight,
-  CalendarDays,
-  Clock,
-  Eye,
-  LockKeyhole,
-  MapPin,
-  Plus,
-  Save,
-  Shield,
-  Trash2,
-} from "lucide-react";
+import { Link2, MoreHorizontal, Trash2 } from "lucide-react";
 
 import AddToCalendarButton from "@/components/AddToCalendarButton";
-import BannerField, { type BannerChoice } from "@/components/BannerField";
-import { BringItem } from "@/components/BringListSection";
-import BringListModeField from "@/components/BringListModeField";
+import type { BringItem } from "@/components/BringListSection";
 import CopyButton, { CopyableLink } from "@/components/CopyButton";
-import { DisclosureSection, FormSection, OptionSection, ToggleSection } from "@/components/FormSections";
-import GuestVisibilityField from "@/components/GuestVisibilityField";
-import LocationField from "@/components/LocationField";
+import EventForm from "@/components/EventForm";
+import ShareButton from "@/components/ShareButton";
 import AppHeader from "@/components/AppHeader";
 import Section from "@/components/Section";
-import MarkdownEditor from "@/components/MarkdownEditor";
-import TimeField from "@/components/TimeField";
-import TimeZoneNote from "@/components/TimeZoneNote";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -38,15 +20,17 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { usePageTitle, withSiteName } from "@/hooks/use-page-title";
+import { useEventForm } from "@/hooks/use-event-form";
 import { adminPath, useAdminToken } from "@/lib/adminToken";
 import {
   adminAddBringItem,
@@ -58,18 +42,14 @@ import {
   updateEvent,
   uploadBanner,
 } from "@/lib/api";
-import {
-  FIXED_SLOT_MESSAGE,
-  messageForMode,
-  OPEN_LIST_MESSAGE,
-  type BringListMode,
-} from "@/lib/bringList";
-import { eventDateBounds, eventDateProblem, formatEventDate } from "@/lib/eventDate";
-import { DEFAULT_DURATION_HOURS } from "@/lib/ics";
+import { FIXED_SLOT_MESSAGE, OPEN_LIST_MESSAGE } from "@/lib/bringList";
+import { writeToClipboard } from "@/lib/clipboard";
+import { formatEventDate } from "@/lib/eventDate";
+import { DOCKED_SPACE_WITH_CAPTION, emptyEventForm, type EventFormOutput, type EventFormValues } from "@/lib/eventForm";
+import { cn } from "@/lib/utils";
 import { getMyEvent, removeMyEvent, RETENTION_DAYS, saveMyEvent, setMyEventGuestLink } from "@/lib/myEvents";
 import { formatTimeRange } from "@/lib/time";
 import { detectTimeZone } from "@/lib/timezone";
-import { isPasswordTooShort, PASSWORD_HINT, PASSWORD_TOO_SHORT } from "@/lib/password";
 import { normalizeUrl } from "@/lib/url";
 
 interface EventData {
@@ -102,6 +82,54 @@ interface EventData {
   bring_items: BringItem[];
 }
 
+/** The form as the server has the event, before the host changes anything. */
+function formValuesFor(event: EventData["event"]): EventFormValues {
+  const mode = event.bring_list_mode ?? "open";
+  return emptyEventForm({
+    name: event.name,
+    description: event.description || "",
+    event_date: event.event_date,
+    event_time: event.event_time || "",
+    event_end_time: event.event_end_time || "",
+    timezone: event.timezone || detectTimeZone(),
+    location: event.location || "",
+    location_url: event.location_url || "",
+    guest_visibility: event.guest_visibility,
+    banner_enabled: !!event.banner_url,
+    bring_list_enabled: event.bring_list_enabled,
+    bring_list_mode: mode,
+    bring_list_message: event.bring_list_message || (mode === "open" ? OPEN_LIST_MESSAGE : FIXED_SLOT_MESSAGE),
+    require_password: event.has_password,
+    has_password: event.has_password,
+    stored_date: event.event_date,
+  });
+}
+
+type Rsvp = EventData["rsvps"][number];
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+const headCount = (adults: number, kids: number) =>
+  kids > 0 ? `${plural(adults, "adult")}, ${plural(kids, "kid")}` : plural(adults, "adult");
+
+/**
+ * What each guest said they would bring, keyed by name. The server gives the
+ * claims per item with the guest's name rather than their reply's id, so two
+ * guests with the same name share a line; the host can tell them apart by the
+ * head count beside it.
+ */
+function bringingByName(items: BringItem[], mode: "signup" | "open") {
+  const byName = new Map<string, Array<{ label: string; note: string | null }>>();
+  for (const item of items) {
+    for (const claim of item.commitments) {
+      if (!claim.guest_name) continue;
+      const label = mode === "signup" && claim.quantity > 1 ? `${item.item_name} ×${claim.quantity}` : item.item_name;
+      byName.set(claim.guest_name, [...(byName.get(claim.guest_name) ?? []), { label, note: claim.note }]);
+    }
+  }
+  return byName;
+}
+
 function getExpiryDate(eventDate: string): string {
   const date = new Date(`${eventDate}T00:00:00`);
   date.setDate(date.getDate() + RETENTION_DAYS);
@@ -113,30 +141,16 @@ function getExpiryDate(eventDate: string): string {
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : "Check your connection and try again.";
 
-/**
- * Jump to a section without changing the URL: its fragment holds the admin
- * token, so an ordinary "#section" link would throw that away.
- */
-function goToSection(sectionId: string) {
-  const section = document.getElementById(sectionId);
-  if (!section) return;
-  section.scrollIntoView();
-  // Keyboard focus moves there too, as it would with an anchor.
-  section.tabIndex = -1;
-  section.focus({ preventScroll: true });
-}
-
 const DashboardSkeleton = () => {
-  usePageTitle(withSiteName("Dashboard"));
   return (
     <main id="main-content" className="min-h-[100dvh] bg-background" aria-busy="true" aria-label="Loading dashboard">
       <AppHeader measure="working" />
       <div className="page-working py-10 sm:py-14">
-        <Skeleton className="h-4 w-28" />
-        <Skeleton className="mt-5 h-12 w-4/5" />
+        <Skeleton className="h-11 w-4/5" />
         <Skeleton className="mt-4 h-5 w-2/3" />
-        <Skeleton className="mt-10 h-28 w-full rounded-lg" />
-        <Skeleton className="mt-6 h-72 w-full rounded-lg" />
+        <Skeleton className="mt-8 h-60 w-full rounded-lg" />
+        <Skeleton className="mt-10 h-6 w-1/2" />
+        <Skeleton className="mt-4 h-40 w-full rounded-lg" />
       </div>
     </main>
   );
@@ -145,6 +159,10 @@ const DashboardSkeleton = () => {
 const AdminPage = () => {
   const { id = "" } = useParams<{ id: string }>();
   const { token, migrating } = useAdminToken(id);
+  // Only one component on screen may own the title: the dashboard sets its own
+  // once it mounts, and a second hook in its loading skeleton would leave
+  // "Dashboard" behind as the title to restore when the host leaves.
+  usePageTitle(migrating ? withSiteName("Dashboard") : null);
   // An old link is being rewritten in place; the page it lands on looks like this.
   if (migrating) return <DashboardSkeleton />;
   // Opening another admin link in this tab can change only the fragment, with
@@ -163,72 +181,52 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
   const [loadFailure, setLoadFailure] = useState<"invalid" | "error" | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [eventDate, setEventDate] = useState("");
-  const [eventTime, setEventTime] = useState("");
-  const [eventEndTime, setEventEndTime] = useState("");
-  const [timezone, setTimezone] = useState(detectTimeZone);
-  const [location, setLocation] = useState("");
-  const [locationUrl, setLocationUrl] = useState("");
-  const [bannerEnabled, setBannerEnabled] = useState(false);
-  const [bannerChange, setBannerChange] = useState<BannerChoice | null>();
-  const [visibility, setVisibility] = useState<"full" | "count_only" | "hidden">("full");
-  const [bringListEnabled, setBringListEnabled] = useState(true);
-  const [bringListMode, setBringListMode] = useState<BringListMode>("open");
-  const [bringListMessage, setBringListMessage] = useState(OPEN_LIST_MESSAGE);
-  const [newItem, setNewItem] = useState("");
-  const [newItemQty, setNewItemQty] = useState(1);
   const [addingItem, setAddingItem] = useState(false);
-  const [requirePassword, setRequirePassword] = useState(false);
-  const [newPassword, setNewPassword] = useState("");
-  const [embedPassword, setEmbedPassword] = useState(true);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [pendingModeSwitch, setPendingModeSwitch] = useState<BringListMode | null>(null);
   const [deletingRsvpId, setDeletingRsvpId] = useState<string | null>(null);
+  // The reply stays set after the dialog closes, so its name is still there
+  // while the dialog animates out.
+  const [rsvpToRemove, setRsvpToRemove] = useState<Rsvp | null>(null);
+  const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
   const [deletingItemId, setDeletingItemId] = useState<string | null>(null);
-  const [accessOpen, setAccessOpen] = useState(false);
+  const formState = useEventForm(emptyEventForm());
+  const { form } = formState;
   // "Dashboard" keeps the host's tab apart from the guest page open beside it.
   usePageTitle(data ? `${data.event.name} · Dashboard` : withSiteName("Dashboard"));
 
   /**
    * Fetch the dashboard. The first load fills the form from the server; later
    * refreshes (after adding an item, deleting an RSVP, and so on) only update the
-   * lists and totals, so edits the host has not saved yet are left alone.
+   * lists and totals, so edits the host has not saved yet are left alone. A
+   * quiet load keeps the page on screen while it fetches.
    */
-  const loadData = async ({ refresh = false }: { refresh?: boolean } = {}) => {
+  const loadData = async ({
+    refresh = false,
+    quiet = refresh,
+    keepEditsSince,
+  }: { refresh?: boolean; quiet?: boolean; keepEditsSince?: EventFormValues } = {}) => {
     if (!id || !token) {
       setLoadFailure("invalid");
       setLoading(false);
       return;
     }
-    if (!refresh) setLoading(true);
+    if (!quiet) setLoading(true);
     try {
       const result = await getAdminEvent(id, token) as EventData;
       setData(result);
       setLoadFailure(null);
       if (refresh) return;
-      setName(result.event.name);
-      setDescription(result.event.description || "");
-      setEventDate(result.event.event_date);
-      setEventTime(result.event.event_time || "");
-      setEventEndTime(result.event.event_end_time || "");
-      setTimezone(result.event.timezone || detectTimeZone());
-      setLocation(result.event.location || "");
-      setLocationUrl(result.event.location_url || "");
-      setBannerEnabled(!!result.event.banner_url);
-      setBannerChange(undefined);
-      setVisibility(result.event.guest_visibility);
-      setBringListEnabled(result.event.bring_list_enabled);
-      const loadedMode = result.event.bring_list_mode ?? "open";
-      setBringListMode(loadedMode);
-      setBringListMessage(
-        result.event.bring_list_message ||
-        (loadedMode === "open" ? OPEN_LIST_MESSAGE : FIXED_SLOT_MESSAGE),
-      );
-      setRequirePassword(result.event.has_password);
-      setNewPassword("");
-      setPasswordError(null);
+      // After a save the form stays editable while the request runs. Anything
+      // the host changed since pressing Save is put back on top of the server
+      // copy, still unsaved, rather than silently overwritten.
+      const current = form.getValues();
+      form.reset(formValuesFor(result.event));
+      if (keepEditsSince) {
+        for (const key of Object.keys(current) as Array<keyof EventFormValues>) {
+          if (current[key] !== keepEditsSince[key]) {
+            form.setValue(key, current[key] as never, { shouldDirty: true });
+          }
+        }
+      }
       saveMyEvent({
         id: result.event.id,
         name: result.event.name,
@@ -255,54 +253,41 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
 
   // What the save should do to the password: a string sets or changes it, null
   // removes it, undefined leaves it as it is.
-  const passwordUpdate = (): string | null | undefined => {
+  const passwordUpdate = (values: EventFormOutput): string | null | undefined => {
     if (!data) return undefined;
-    if (!requirePassword) return data.event.has_password ? null : undefined;
-    return newPassword.trim() ? newPassword : undefined;
+    if (!values.require_password) return data.event.has_password ? null : undefined;
+    return values.password.trim() ? values.password : undefined;
   };
 
-  const handleSave = async () => {
+  const handleSave = async (values: EventFormOutput) => {
     if (!id || !data || saving) return;
-    if (!name.trim() || !eventDate) {
-      toast({ title: "Missing details", description: "An event needs a name and a date.", variant: "destructive" });
-      return;
-    }
-    if (requirePassword && !data.event.has_password && !newPassword.trim()) {
-      setPasswordError("Enter a password, or turn the password off.");
-      setAccessOpen(true);
-      return;
-    }
-    if (requirePassword && newPassword.trim() && isPasswordTooShort(newPassword)) {
-      setPasswordError(PASSWORD_TOO_SHORT);
-      setAccessOpen(true);
-      return;
-    }
     setSaving(true);
+    const sent = form.getValues();
     try {
       let bannerUrl: string | null | undefined;
-      if (bannerChange?.kind === "file") {
-        bannerUrl = await uploadBanner(bannerChange.file);
-      } else if (bannerChange?.kind === "preset") {
-        bannerUrl = bannerChange.url;
-      } else if (bannerChange === null) {
+      if (values.banner?.kind === "file") {
+        bannerUrl = await uploadBanner(values.banner.file);
+      } else if (values.banner?.kind === "preset") {
+        bannerUrl = values.banner.url;
+      } else if (values.banner === null) {
         bannerUrl = null;
       }
-      const password = passwordUpdate();
+      const password = passwordUpdate(values);
 
       await updateEvent(id, token, {
-        name,
-        description,
-        event_date: eventDate,
-        event_time: eventTime || null,
-        event_end_time: eventTime ? (eventEndTime || null) : null,
-        timezone: eventTime ? timezone : null,
-        location,
-        location_url: normalizeUrl(locationUrl) || null,
+        name: values.name,
+        description: values.description,
+        event_date: values.event_date,
+        event_time: values.event_time || null,
+        event_end_time: values.event_time ? (values.event_end_time || null) : null,
+        timezone: values.event_time ? values.timezone : null,
+        location: values.location,
+        location_url: normalizeUrl(values.location_url) || null,
         ...(bannerUrl !== undefined ? { banner_url: bannerUrl } : {}),
-        guest_visibility: visibility,
-        bring_list_enabled: bringListEnabled,
-        bring_list_message: bringListMessage,
-        bring_list_mode: bringListMode,
+        guest_visibility: values.guest_visibility,
+        bring_list_enabled: values.bring_list_enabled,
+        bring_list_message: values.bring_list_message,
+        bring_list_mode: values.bring_list_mode,
         ...(password !== undefined ? { password } : {}),
       });
 
@@ -311,10 +296,11 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
       // new one.
       const bareLink = `${window.location.origin}/event/${id}`;
       if (password === null) setMyEventGuestLink(id, bareLink);
-      else if (password) setMyEventGuestLink(id, embedPassword ? `${bareLink}#${password}` : bareLink);
+      else if (password) setMyEventGuestLink(id, values.embed_password ? `${bareLink}#${password}` : bareLink);
 
       toast({ title: "Changes saved" });
-      await loadData();
+      // Refill the form from what was saved, without blanking the page.
+      await loadData({ quiet: true, keepEditsSince: sent });
     } catch (error) {
       toast({
         title: "Couldn't save your changes",
@@ -326,40 +312,20 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
     }
   };
 
-  // Switching the banner off means "this event has no banner": the save that
-  // follows clears it, rather than just folding the picker away.
-  const handleBannerEnabledChange = (enabled: boolean) => {
-    setBannerEnabled(enabled);
-    setBannerChange(enabled ? undefined : null);
-  };
-
-  const handleModeChange = (newMode: BringListMode) => {
-    setBringListMessage((current) => messageForMode(current, newMode));
-    const hasOvercommit = newMode === "signup" && data?.bring_items.some(
-      (item) => item.committed_quantity > item.target_quantity,
-    );
-    if (hasOvercommit) {
-      setPendingModeSwitch("signup");
-      return;
-    }
-    setBringListMode(newMode);
-  };
-
-  const handleAddItem = async () => {
-    if (!id || !newItem.trim() || addingItem) return;
+  const handleAddItem = async (name: string, quantity: number) => {
+    if (!id) return false;
     setAddingItem(true);
     try {
-      const quantity = bringListMode === "signup" ? Math.min(Math.max(newItemQty, 1), 20) : 1;
-      await adminAddBringItem(id, token, newItem.trim(), quantity);
-      setNewItem("");
-      setNewItemQty(1);
+      await adminAddBringItem(id, token, name, quantity);
       await loadData({ refresh: true });
+      return true;
     } catch (error) {
       toast({
         title: "Couldn't add that item",
         description: errorMessage(error),
         variant: "destructive",
       });
+      return false;
     } finally {
       setAddingItem(false);
     }
@@ -454,598 +420,233 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
   const activeRsvps = data.rsvps.filter((rsvp) => !rsvp.cancelled);
   const totalAdults = activeRsvps.reduce((sum, rsvp) => sum + rsvp.adults, 0);
   const totalKids = activeRsvps.reduce((sum, rsvp) => sum + rsvp.kids, 0);
-  const totalPeople = totalAdults + totalKids;
+  const cancelledCount = data.rsvps.length - activeRsvps.length;
   const eventTimeLabel = formatTimeRange(data.event.event_time, data.event.event_end_time);
-  const committedItems = data.bring_items.reduce((sum, item) => sum + item.committed_quantity, 0);
-  const manageLinkFor = (rsvp: EventData["rsvps"][number]) =>
+  const bringingByGuest = bringingByName(data.bring_items, data.event.bring_list_mode);
+  const manageLinkFor = (rsvp: Rsvp) =>
     `${window.location.origin}/event/${id}#manage=${rsvp.id}.${rsvp.manage_code}`;
+
+  const copyEditLink = async (rsvp: Rsvp) => {
+    const ok = await writeToClipboard(manageLinkFor(rsvp));
+    toast(ok
+      ? { title: `Edit link copied for ${rsvp.guest_name}` }
+      : { title: "Couldn't copy", description: "Open the guest page from the link instead.", variant: "destructive" });
+  };
 
   return (
     <main id="main-content" className="min-h-[100dvh] bg-background">
       <AppHeader measure="working" showMyEvents guestPageHref={`/event/${id}`} />
 
-      {data.event.banner_url && (
-        <div className="page-working mt-6">
-          <img src={data.event.banner_url} alt="" className="h-40 w-full rounded-lg object-cover sm:h-56" />
+      <div className={cn("page-working pb-14 pt-8 sm:pb-20 sm:pt-12", form.formState.isDirty && DOCKED_SPACE_WITH_CAPTION, "sm:pb-20")}>
+        <h1 id="event-title" className="type-display break-words">{data.event.name}</h1>
+        <p className="mt-3 text-muted-foreground">
+          {[formatEventDate(data.event.event_date), eventTimeLabel, data.event.location].filter(Boolean).join(" · ")}
+        </p>
+        <div className="mt-4">
+          <AddToCalendarButton
+            event={{
+              id: data.event.id,
+              name: data.event.name,
+              description: data.event.description,
+              event_date: data.event.event_date,
+              event_time: data.event.event_time,
+              event_end_time: data.event.event_end_time,
+              timezone: data.event.timezone,
+              location: data.event.location,
+              url: guestLink,
+            }}
+          />
         </div>
-      )}
 
-      <div className="page-working pb-20 pt-10 sm:pt-14">
-        <section aria-labelledby="event-title" className="animate-rise">
-          <div className="flex items-center gap-2 text-sm font-medium text-primary">
-            <Shield className="h-4 w-4" />
-            <span>Host dashboard</span>
-          </div>
-          <h1 id="event-title" className="type-display mt-3 break-words">
-            {data.event.name}
-          </h1>
-          <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground sm:text-base">
-            <span className="flex items-center gap-2">
-              <CalendarDays className="h-4 w-4 text-foreground/70" />
-              {formatEventDate(data.event.event_date)}
-            </span>
-            {eventTimeLabel && (
-              <span className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-foreground/70" />
-                {eventTimeLabel}
-              </span>
-            )}
-            {data.event.location && (
-              <span className="flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-foreground/70" />
-                {data.event.location}
-              </span>
-            )}
-          </div>
-        </section>
-
-        <section
-          aria-label="Event overview"
-          className="mt-10 grid overflow-hidden rounded-lg border bg-card sm:grid-cols-3"
-        >
-          <div className="p-5 sm:p-6">
-            <p className="text-sm text-muted-foreground">Attendance</p>
-            <p className="mt-1 font-serif text-3xl tabular-nums">{totalPeople}</p>
-            <p className="mt-1 text-sm font-medium">
-              {totalPeople === 1 ? "1 person coming" : `${totalPeople} people coming`}
-            </p>
-          </div>
-          <div className="border-t p-5 sm:border-l sm:border-t-0 sm:p-6">
-            <p className="text-sm text-muted-foreground">Replies</p>
-            <p className="mt-1 font-serif text-3xl tabular-nums">{activeRsvps.length}</p>
-            <p className="mt-1 text-sm font-medium">
-              {totalAdults} {totalAdults === 1 ? "adult" : "adults"} · {totalKids} {totalKids === 1 ? "kid" : "kids"}
-            </p>
-          </div>
-          <div className="border-t p-5 sm:border-l sm:border-t-0 sm:p-6">
-            <p className="text-sm text-muted-foreground">Bring list</p>
-            <p className="mt-1 font-serif text-3xl tabular-nums">{committedItems}</p>
-            <p className="mt-1 text-sm font-medium">
-              {bringListEnabled ? `${data.bring_items.length} ${data.bring_items.length === 1 ? "suggestion" : "suggestions"}` : "Hidden from guests"}
-            </p>
-          </div>
-        </section>
-
-        <nav
-          aria-label="Dashboard sections"
-          className="sticky top-0 z-10 -mx-4 mt-8 overflow-x-auto border-y bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-lg sm:border sm:px-3"
-        >
-          <div className="flex min-w-max gap-1">
-            {[
-              ["sharing", "Sharing"],
-              ["guests", "Guests"],
-              ["event-details", "Event details"],
-              ["event-banner", "Banner"],
-              ["bring-list", "Bring list"],
-              ["access", "Access & privacy"],
-            ].map(([sectionId, label]) => (
-              <Link
-                key={sectionId}
-                to={adminPath(id, token)}
-                onClick={() => goToSection(sectionId)}
-                className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {label}
-              </Link>
-            ))}
-          </div>
-        </nav>
-
-        <div className="mt-6 space-y-6">
-          <Section
-            variant="boxed"
-            id="sharing"
-            title="Share your event"
-            description="Everything guests need is in one link."
-          >
+        <div className="mt-8 space-y-10 sm:space-y-14">
+          <Section variant="boxed" id="share" titleId="share-heading" title="Share">
             <div className="divide-y divide-border">
-              <div className="min-w-0 pb-6">
-                <p className="text-sm font-medium">Guest link</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {guestLinkHasPassword
-                    ? "The password is included, so guests can open it directly."
-                    : "Send this to everyone you're inviting."}
-                </p>
-                <CopyableLink
-                  value={guestLink}
-                  successMessage="Guest link copied"
-                  label="Copy guest link"
-                  className="mt-4"
-                />
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Button size="sm" asChild>
-                    <Link to={`/event/${id}`}>View guest page <ArrowUpRight className="h-4 w-4" /></Link>
-                  </Button>
-                  <AddToCalendarButton
-                    event={{
-                      id: data.event.id,
-                      name: data.event.name,
-                      description: data.event.description,
-                      event_date: data.event.event_date,
-                      event_time: data.event.event_time,
-                      event_end_time: data.event.event_end_time,
-                      timezone: data.event.timezone,
-                      location: data.event.location,
-                      url: guestLink,
-                    }}
+              <div className="min-w-0 pb-5">
+                <h3 className="type-body font-semibold">Guest link</h3>
+                {guestLinkHasPassword && (
+                  <p className="type-support text-muted-foreground">The password is included, so guests can open it directly.</p>
+                )}
+                <p className="mt-2 truncate rounded-md bg-muted px-3 py-2.5 text-sm" title={guestLink}>{guestLink}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <CopyButton
+                    value={guestLink}
+                    label="Copy guest link"
+                    showLabel
+                    variant="default"
+                    successMessage={null}
+                    className="flex-1 sm:flex-none"
                   />
+                  <ShareButton url={guestLink} title={data.event.name} className="flex-1 sm:flex-none" />
                 </div>
               </div>
-              <div className="min-w-0 pt-6">
-                <p className="text-sm font-medium">Admin link</p>
-                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                  Keep this private. Anyone with it can edit the event and see every RSVP.
+              <div className="min-w-0 pt-5">
+                <h3 className="type-body font-semibold">Admin link</h3>
+                <p className="type-support text-muted-foreground">
+                  Keep this private. Anyone with it can edit the event and see every reply.
                 </p>
-                <CopyableLink
-                  value={adminLink}
-                  successMessage="Admin link copied"
-                  label="Copy admin link"
-                  className="mt-4"
-                />
+                <CopyableLink value={adminLink} successMessage={null} label="Copy admin link" className="mt-2" />
               </div>
             </div>
           </Section>
 
           <Section
-            id="guests"
-            title="Replies"
-            description={`${activeRsvps.length} active ${activeRsvps.length === 1 ? "reply" : "replies"} · ${totalPeople} ${totalPeople === 1 ? "person" : "people"}`}
-            action={data.rsvps.length !== activeRsvps.length && (
-              <Badge variant="secondary">{data.rsvps.length - activeRsvps.length} cancelled</Badge>
-            )}
+            id="replies"
+            titleId="replies-heading"
+            title={
+              <>
+                Replies
+                {activeRsvps.length > 0 && (
+                  <span className="font-normal text-muted-foreground">
+                    {" · "}{totalAdults + totalKids} coming ({plural(totalAdults, "adult")}, {plural(totalKids, "kid")})
+                  </span>
+                )}
+              </>
+            }
+            description={cancelledCount > 0 ? `${cancelledCount} cancelled` : undefined}
           >
             {data.rsvps.length === 0 ? (
               <div>
                 <p className="font-medium">No replies yet</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Share the guest link when you're ready to invite people.
+                <p className="type-support text-muted-foreground">
+                  Share the guest link when you’re ready to invite people.
                 </p>
               </div>
             ) : (
-              <ul className="divide-y divide-border">
-                {data.rsvps.map((rsvp) => (
-                  <li
-                    key={rsvp.id}
-                    className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary font-serif text-lg"
-                        aria-hidden="true"
-                      >
-                        {rsvp.guest_name.charAt(0)}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className={`truncate font-medium ${rsvp.cancelled ? "text-muted-foreground line-through" : ""}`}>
-                            {rsvp.guest_name}
-                          </p>
-                          {rsvp.cancelled && <Badge variant="secondary" className="text-xs">Cancelled</Badge>}
-                        </div>
-                        <p className="mt-0.5 text-sm text-muted-foreground">
-                          {rsvp.adults} {rsvp.adults === 1 ? "adult" : "adults"}
-                          {rsvp.kids > 0 ? ` · ${rsvp.kids} ${rsvp.kids === 1 ? "kid" : "kids"}` : ""}
+              <ul className="-mt-1 divide-y divide-border">
+                {data.rsvps.map((rsvp) => {
+                  const bringing = rsvp.cancelled ? [] : bringingByGuest.get(rsvp.guest_name) ?? [];
+                  return (
+                    <li key={rsvp.id} className="flex min-h-14 items-center gap-2 py-2">
+                      <div className="min-w-0 flex-1 break-words">
+                        <p>
+                          <span className={cn("font-medium", rsvp.cancelled && "text-muted-foreground")}>{rsvp.guest_name}</span>
+                          <span className="text-muted-foreground">
+                            {" · "}
+                            {rsvp.cancelled ? "cancelled" : headCount(rsvp.adults, rsvp.kids)}
+                            {bringing.length > 0 && ` · bringing ${bringing.map((b) => b.label).join(", ")}`}
+                          </span>
                         </p>
+                        {bringing.filter((b) => b.note).map((b) => (
+                          <p key={b.label} className="type-support text-muted-foreground">
+                            {bringing.length > 1 ? `${b.label}: ` : ""}“{b.note}”
+                          </p>
+                        ))}
                       </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1 self-end sm:self-auto">
-                      <CopyButton
-                        variant="ghost"
-                        value={manageLinkFor(rsvp)}
-                        label={`Copy edit link for ${rsvp.guest_name}`}
-                        successMessage={`Edit link copied for ${rsvp.guest_name}`}
-                      />
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="text-destructive"
+                            className="-mr-2.5 shrink-0 text-muted-foreground"
                             disabled={deletingRsvpId === rsvp.id}
-                            aria-label={`Remove the reply from ${rsvp.guest_name}`}
+                            aria-label={`Options for ${rsvp.guest_name}`}
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <MoreHorizontal aria-hidden="true" />
                           </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>Remove {rsvp.guest_name}'s reply?</AlertDialogTitle>
-                            <AlertDialogDescription>
-                              This permanently deletes their reply and bring list commitments. This cannot be undone.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction
-                              onClick={() => handleDeleteRsvp(rsvp.id)}
-                              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                            >
-                              Remove reply
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    </div>
-                  </li>
-                ))}
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="min-w-52">
+                          <DropdownMenuItem onSelect={() => void copyEditLink(rsvp)}>
+                            <Link2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                            Copy their edit link
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => { setRsvpToRemove(rsvp); setRemoveDialogOpen(true); }}
+                            className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                            Remove reply
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </Section>
 
-          {/* The editing sections and their save button share a wrapper so the
-              sticky bar lets go once the last one is behind you. */}
-          <div className="space-y-6 pb-20 sm:pb-0">
-            <FormSection
-              id="admin-details-heading"
-              anchor="event-details"
-              title="Event details"
-              description="Only the event name and date are required."
-            >
-              <div className="space-y-6">
-                <div>
-                  <Label htmlFor="admin-event-name">Event name</Label>
-                  <Input
-                    id="admin-event-name"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    className="mt-1.5 h-12 text-base sm:text-base"
-                  />
-                </div>
+          <Section id="edit" titleId="edit-heading" title="Edit event">
+            <EventForm
+              state={formState}
+              headingLevel={3}
+              onSubmit={handleSave}
+              submit={{
+                label: "Save changes",
+                busyLabel: "Saving…",
+                busy: saving,
+                caption: "Guests see your changes as soon as you save",
+                dockWhenDirty: true,
+              }}
+              storedBannerUrl={data.event.banner_url}
+              liveBringList={{
+                items: data.bring_items,
+                adding: addingItem,
+                deletingId: deletingItemId,
+                onAdd: handleAddItem,
+                onDelete: handleDeleteItem,
+              }}
+            />
+          </Section>
 
-                <div className="grid gap-4 sm:grid-cols-[1.15fr_1fr_1fr]">
-                  <div>
-                    <Label htmlFor="admin-event-date"><CalendarDays className="mr-1.5 inline h-4 w-4" />Date</Label>
-                    <Input
-                      id="admin-event-date"
-                      type="date"
-                      min={data && eventDateProblem(data.event.event_date) ? undefined : eventDateBounds().min}
-                      max={data && eventDateProblem(data.event.event_date) ? undefined : eventDateBounds().max}
-                      value={eventDate}
-                      onChange={(event) => setEventDate(event.target.value)}
-                      className="mt-1.5"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="admin_event_time"><Clock className="mr-1.5 inline h-4 w-4" />Starts</Label>
-                    <TimeField
-                      id="admin_event_time"
-                      value={eventTime}
-                      onChange={(value) => {
-                        setEventTime(value);
-                        if (!value) setEventEndTime("");
-                      }}
-                      aria-label="Start time"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="admin_event_end_time"><Clock className="mr-1.5 inline h-4 w-4" />Ends</Label>
-                    <TimeField
-                      id="admin_event_end_time"
-                      value={eventEndTime}
-                      onChange={setEventEndTime}
-                      disabled={!eventTime}
-                      relativeTo={eventTime || undefined}
-                      defaultOffsetMinutes={DEFAULT_DURATION_HOURS * 60}
-                      placeholderExample="22:30"
-                      aria-label="End time"
-                    />
-                  </div>
-                </div>
-                {eventTime && (
-                  <TimeZoneNote value={timezone} onChange={setTimezone} showDurationHint={!eventEndTime} />
-                )}
+          <div className="space-y-6">
+            <p className="type-support text-muted-foreground">
+              Deleted automatically on {getExpiryDate(data.event.event_date)}, {RETENTION_DAYS} days after the event.
+            </p>
 
-                <LocationField
-                  idPrefix="admin_"
-                  location={location}
-                  onLocationChange={setLocation}
-                  url={locationUrl}
-                  onUrlChange={setLocationUrl}
-                />
-
-                <div>
-                  <Label htmlFor="admin-description">A note for guests</Label>
-                  <MarkdownEditor
-                    id="admin-description"
-                    ariaLabel="A note for guests"
-                    value={description}
-                    onChange={setDescription}
-                    placeholder="What should people know?"
-                    rows={4}
-                  />
-                </div>
-              </div>
-            </FormSection>
-
-            <ToggleSection
-              id="admin-banner-heading"
-              anchor="event-banner"
-              title="Event banner"
-              description="Add a wide photo to the top of the guest page."
-              switchId="admin-banner-enabled"
-              switchLabel="Add an event banner"
-              enabled={bannerEnabled}
-              onEnabledChange={handleBannerEnabledChange}
-            >
-              <BannerField initialUrl={data.event.banner_url} onChange={setBannerChange} label={null} />
-            </ToggleSection>
-
-            <ToggleSection
-              id="admin-bring-list-heading"
-              anchor="bring-list"
-              title="Bring list"
-              description="Coordinate food, drinks, or anything else guests can contribute."
-              switchId="admin-bring-list-enabled"
-              switchLabel="Enable bring list"
-              enabled={bringListEnabled}
-              onEnabledChange={setBringListEnabled}
-            >
-              <div className="space-y-4">
-                <BringListModeField value={bringListMode} onChange={handleModeChange} />
-                <div>
-                  <Label htmlFor="admin-bring-list-message">Message for guests</Label>
-                  <MarkdownEditor
-                    id="admin-bring-list-message"
-                    ariaLabel="Message for guests"
-                    value={bringListMessage}
-                    onChange={setBringListMessage}
-                    placeholder="Message shown above the bring list…"
-                    rows={2}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="new-bring-item">Suggestions</Label>
-                  <div className="mt-1.5 flex gap-2">
-                    <Input
-                      id="new-bring-item"
-                      placeholder={bringListMode === "signup" ? "Dessert, drinks, side dish" : "Salad, drinks, dessert"}
-                      value={newItem}
-                      onChange={(event) => setNewItem(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          handleAddItem();
-                        }
-                      }}
-                      className="flex-1"
-                    />
-                    {bringListMode === "signup" && (
-                      <Input
-                        type="number"
-                        min={1}
-                        max={20}
-                        value={newItemQty}
-                        onChange={(event) => setNewItemQty(parseInt(event.target.value) || 1)}
-                        className="w-20"
-                        aria-label="Number of slots"
-                      />
-                    )}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      onClick={handleAddItem}
-                      disabled={!newItem.trim() || addingItem}
-                      aria-label="Add bring list item"
-                    >
-                      <Plus />
-                    </Button>
-                  </div>
-                  {data.bring_items.length > 0 && (
-                    <ul className="mt-3 divide-y divide-border rounded-md border border-border">
-                      {data.bring_items.map((item) => {
-                        const covered = bringListMode === "signup" &&
-                          item.committed_quantity >= item.target_quantity;
-                        const notedCommitments = item.commitments.filter((commitment) => commitment.note);
-                        return (
-                          <li key={item.id} className="flex items-start justify-between gap-3 px-3 py-2.5 text-sm">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-medium">{item.item_name}</span>
-                                {bringListMode === "signup" && (
-                                  <Badge variant={covered ? "default" : "secondary"}>
-                                    {item.committed_quantity}/{item.target_quantity} claimed
-                                  </Badge>
-                                )}
-                              </div>
-                              {item.commitments.length > 0 && (
-                                <p className="mt-1 text-muted-foreground">
-                                  {item.commitments.map((commitment) =>
-                                    bringListMode === "signup" && commitment.quantity > 1
-                                      ? `${commitment.guest_name} ×${commitment.quantity}`
-                                      : commitment.guest_name,
-                                  ).join(", ")}
-                                </p>
-                              )}
-                              {notedCommitments.length > 0 && (
-                                <p className="mt-1 italic text-muted-foreground">
-                                  {notedCommitments.map((commitment) =>
-                                    `${commitment.guest_name}: “${commitment.note}”`,
-                                  ).join(" · ")}
-                                </p>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              className="shrink-0 rounded-sm p-1 text-muted-foreground hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                              disabled={deletingItemId === item.id}
-                              onClick={() => handleDeleteItem(item.id)}
-                              aria-label={`Remove ${item.item_name}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-              </div>
-            </ToggleSection>
-
-            <DisclosureSection
-              id="admin-access-heading"
-              anchor="access"
-              title="Access & privacy"
-              description="Control passwords and what guests can see about other replies."
-              open={accessOpen}
-              onOpenChange={setAccessOpen}
-            >
-              <OptionSection
-                icon={LockKeyhole}
-                title="Guest password"
-                description={data.event.has_password
-                  ? "Guests need the password to open the event. Changing it asks everyone for the new one."
-                  : "The shared link is usually private enough. Add a password for another layer."}
-              >
-                <div className="flex items-center justify-between rounded-md bg-muted/45 px-4 py-3">
-                  <Label htmlFor="admin-require-password" className="cursor-pointer">Require a password</Label>
-                  <Switch
-                    id="admin-require-password"
-                    checked={requirePassword}
-                    onCheckedChange={(checked) => { setRequirePassword(checked); setPasswordError(null); }}
-                  />
-                </div>
-                {requirePassword && (
-                  <div className="mt-3 space-y-3">
-                    <Label htmlFor="admin-password" className="sr-only">
-                      {data.event.has_password ? "New password" : "Password"}
-                    </Label>
-                    <Input
-                      id="admin-password"
-                      type="password"
-                      autoComplete="new-password"
-                      maxLength={100}
-                      placeholder={data.event.has_password ? "New password (leave blank to keep the current one)" : "A simple password for guests"}
-                      value={newPassword}
-                      onChange={(e) => { setNewPassword(e.target.value); setPasswordError(null); }}
-                      aria-invalid={!!passwordError}
-                      aria-describedby={passwordError ? "admin-password-hint admin-password-error" : "admin-password-hint"}
-                    />
-                    <p id="admin-password-hint" className="text-xs text-muted-foreground">{PASSWORD_HINT}</p>
-                    {passwordError && <p id="admin-password-error" className="field-error">{passwordError}</p>}
-                    {newPassword.trim() && (
-                      <div className="flex items-center justify-between gap-4 rounded-md border border-border px-4 py-3">
-                        <div>
-                          <Label htmlFor="admin-embed-password" className="cursor-pointer">Put it in the guest link</Label>
-                          <p className="mt-0.5 text-xs text-muted-foreground">Guests can open the page without typing it.</p>
-                        </div>
-                        <Switch id="admin-embed-password" checked={embedPassword} onCheckedChange={setEmbedPassword} />
-                      </div>
-                    )}
-                  </div>
-                )}
-                {!requirePassword && data.event.has_password && (
-                  <p className="mt-3 text-sm text-muted-foreground">Saving removes the password, so anyone with the link can open the event.</p>
-                )}
-              </OptionSection>
-
-              <OptionSection
-                icon={Eye}
-                title="Guest list privacy"
-                description="Names, totals, or nothing at all."
-              >
-                <GuestVisibilityField value={visibility} onChange={setVisibility} />
-              </OptionSection>
-            </DisclosureSection>
-
-            <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-20 rounded-lg border border-border bg-background/90 p-3 shadow-lg backdrop-blur-md sm:static sm:z-auto sm:flex sm:items-center sm:justify-between sm:gap-6 sm:bg-background sm:shadow-sm sm:backdrop-blur-none">
-              <p className="hidden text-sm text-muted-foreground sm:block">Guests see your changes as soon as you save.</p>
-              <Button onClick={handleSave} size="lg" disabled={saving} className="w-full px-8 sm:w-auto">
-                <Save className="h-4 w-4" />
-                {saving ? "Saving…" : "Save changes"}
-              </Button>
-            </div>
-          </div>
-
-          <Alert>
-            <AlertTriangle className="h-4 w-4" />
-            <AlertDescription>
-              This event and its guest data will be deleted on{" "}
-              <strong>{getExpiryDate(data.event.event_date)}</strong>, {RETENTION_DAYS} days after the event.
-            </AlertDescription>
-          </Alert>
-
-          <Section
-            variant="danger"
-            titleId="danger-zone-title"
-            title="Delete event"
-            description="Permanently delete the event, RSVPs, bring list and banner image. This cannot be undone."
-            action={
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="destructive" disabled={deleting}>
-                    <Trash2 className="h-4 w-4" />
-                    Delete event
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Delete this event?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      This permanently deletes the event, every RSVP, the bring list and the banner image.
-                      This cannot be undone.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                      onClick={handleDeleteEvent}
-                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    >
+            <Section
+              variant="danger"
+              titleId="danger-zone-title"
+              title="Delete event"
+              description="Permanently delete the event, its replies, bring list and photo. This cannot be undone."
+              action={
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="destructive" disabled={deleting}>
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                       Delete event
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            }
-          />
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Delete this event?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This permanently deletes the event, every reply, the bring list and the photo.
+                        This cannot be undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={handleDeleteEvent}
+                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                      >
+                        Delete event
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              }
+            />
+          </div>
         </div>
       </div>
 
-      <AlertDialog
-        open={pendingModeSwitch !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingModeSwitch(null);
-        }}
-      >
+      {/* Opened from a reply's menu, which has closed by the time it shows. */}
+      <AlertDialog open={removeDialogOpen} onOpenChange={setRemoveDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Some slots are over-committed</AlertDialogTitle>
+            <AlertDialogTitle>Remove {rsvpToRemove?.guest_name}’s reply?</AlertDialogTitle>
             <AlertDialogDescription>
-              One or more items have more commitments than available slots. Existing commitments stay,
-              but no new ones can exceed the cap.
+              This permanently deletes their reply and anything they said they would bring. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                setBringListMode("signup");
-                setPendingModeSwitch(null);
-              }}
+              onClick={() => { if (rsvpToRemove) void handleDeleteRsvp(rsvpToRemove.id); setRemoveDialogOpen(false); }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              Switch anyway
+              Remove reply
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

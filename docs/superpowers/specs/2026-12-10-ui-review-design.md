@@ -1,6 +1,6 @@
 # UI review: design doc
 
-Date: 10 December 2026. Status: proposed, awaiting the owner decisions in §8.
+Date: 10 December 2026. Status: implemented (10 to 11 December 2026), with the owner decisions in §8 applied. See `docs/DESIGN.md` for the resulting rules.
 
 The findings and the phased plan are in
 [`../plans/2026-12-10-ui-review.md`](../plans/2026-12-10-ui-review.md); IDs

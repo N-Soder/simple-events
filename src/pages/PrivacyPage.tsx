@@ -19,12 +19,11 @@ const List = ({ children }: { children: ReactNode }) => (
 const PrivacyPage = () => {
   usePageTitle(withSiteName("Privacy"));
   return (
-    <main id="main-content" className="page-texture min-h-[100dvh] bg-background">
+    <main id="main-content" className="min-h-[100dvh] bg-background">
       <AppHeader backTo="/" backLabel="Home" />
-      <article className="page-reading py-12 sm:py-16">
-        <p className="eyebrow">Privacy</p>
-        <h1 className="type-title mt-3">How your details are handled</h1>
-        <p className="mt-4 text-lg leading-8 text-muted-foreground">
+      <article className="page-reading py-10 sm:py-14">
+        <h1 className="type-title">How your details are handled</h1>
+        <p className="type-body mt-3 text-muted-foreground">
           A plain-English summary of what Simple Events stores, who can see it and when it’s deleted. There are no accounts.
         </p>
 
@@ -85,7 +84,6 @@ const PrivacyPage = () => {
           <List>
             <li><strong className="font-medium text-foreground">Cloudflare</strong> hosts the site, the database and banner images. If you enter an email address, it also runs a bot check (Turnstile), which looks at technical details such as your IP address and browser to tell people from bots.</li>
             <li><strong className="font-medium text-foreground">Resend</strong> delivers email. It’s only involved if you ask for one.</li>
-            <li><strong className="font-medium text-foreground">Google Fonts</strong> serves the typefaces, so your browser contacts Google when a page loads.</li>
           </List>
           <p>There are no analytics, ads or trackers on this site.</p>
         </PolicySection>
@@ -111,8 +109,8 @@ const PrivacyPage = () => {
           </p>
         </PolicySection>
 
-        <p className="mt-12 text-sm text-muted-foreground">
-          Last updated 30 November 2026. This is a plain-language notice, not legal advice.
+        <p className="type-support mt-12 text-muted-foreground">
+          Last updated 10 December 2026. This is a plain-language notice, not legal advice.
         </p>
       </article>
     </main>

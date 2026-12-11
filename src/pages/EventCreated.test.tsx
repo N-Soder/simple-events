@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router-dom";
 
 import EventCreated from "./EventCreated";
@@ -47,6 +48,35 @@ describe("EventCreated email notice", () => {
   });
 });
 
+describe("EventCreated links", () => {
+  it("confirms once, and makes copying the guest link the main action", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    renderCreated(null);
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your event is ready");
+    expect(screen.queryByText("Event created")).not.toBeInTheDocument();
+    const copy = screen.getByRole("button", { name: "Copy guest link" });
+    expect(copy).not.toHaveClass("border");
+    fireEvent.click(copy);
+    await waitFor(() => expect(copy).toHaveTextContent("Copied"));
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/\/event\/e1$/));
+    expect(screen.getByRole("button", { name: "Copy admin link" })).toHaveClass("border");
+  });
+
+  it("offers the share sheet only where the browser has one", () => {
+    const { unmount } = renderCreated(null);
+    expect(screen.queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
+    unmount();
+
+    Object.assign(navigator, { share: vi.fn().mockResolvedValue(undefined) });
+    renderCreated(null);
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    expect(navigator.share).toHaveBeenCalledWith(expect.objectContaining({ url: expect.stringMatching(/\/event\/e1$/) }));
+    delete (navigator as { share?: unknown }).share;
+  });
+});
+
 describe("EventCreated admin link", () => {
   const Location = () => {
     const { search, hash } = useLocation();
@@ -70,7 +100,7 @@ describe("EventCreated admin link", () => {
   ])("takes the token from %s and keeps the password handed over in state", async (_from, search, hash) => {
     open(search, hash);
     await waitFor(() => expect(screen.getByTestId("url")).toHaveTextContent(/^\?id=e1#token=t1$/));
-    expect(screen.getByRole("link", { name: /Open event dashboard/ })).toHaveAttribute("href", "/admin/e1#token=t1");
+    expect(screen.getByRole("link", { name: /Open dashboard/ })).toHaveAttribute("href", "/admin/e1#token=t1");
     expect(screen.getByText(/\/event\/e1#hunter2$/)).toBeInTheDocument();
   });
 

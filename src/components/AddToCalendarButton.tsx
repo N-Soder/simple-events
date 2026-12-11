@@ -43,18 +43,18 @@ const AddToCalendarButton = ({
   <DropdownMenu>
     <DropdownMenuTrigger asChild>
       <Button type="button" variant={variant} size={size} className={className}>
-        <CalendarPlus className="mr-2 h-4 w-4" />
+        <CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />
         Add to calendar
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="start">
       <DropdownMenuItem onSelect={() => downloadIcs(event)}>
-        <Download className="mr-2 h-4 w-4" />
+        <Download className="mr-2 h-4 w-4" aria-hidden="true" />
         Apple, Outlook, other (.ics)
       </DropdownMenuItem>
       <DropdownMenuItem asChild>
         <a href={googleCalendarUrl(event)} target="_blank" rel="noopener noreferrer">
-          <ExternalLink className="mr-2 h-4 w-4" />
+          <ExternalLink className="mr-2 h-4 w-4" aria-hidden="true" />
           Google Calendar
         </a>
       </DropdownMenuItem>

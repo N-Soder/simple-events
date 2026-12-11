@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link2, MapPin, X } from "lucide-react";
+import { Link2, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,11 @@ interface LocationFieldProps {
   onUrlChange: (value: string) => void;
   idPrefix?: string;
 }
+
+// Small text that still takes a 44px tap: the height comes from the box, not
+// the type.
+const TEXT_BUTTON =
+  "inline-flex min-h-11 items-center rounded-sm underline decoration-dotted underline-offset-4 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
  * Address field with an optional link tucked behind it.
@@ -64,10 +69,7 @@ const LocationField = ({
 
   return (
     <div>
-      <Label htmlFor={locationId}>
-        <MapPin className="mr-1.5 inline h-4 w-4" />
-        Location
-      </Label>
+      <Label htmlFor={locationId}>Location</Label>
       <Input
         id={locationId}
         placeholder="123 Main St or 'John's backyard'"
@@ -77,35 +79,25 @@ const LocationField = ({
       />
 
       {pastedUrlInAddress && !url && (
-        <p className="mt-1.5 text-xs text-muted-foreground">
+        <p className="mt-1 type-support text-muted-foreground">
           That looks like a link.{" "}
-          <button
-            type="button"
-            onClick={promoteToLink}
-            className="underline decoration-dotted underline-offset-2 hover:text-foreground"
-          >
-            Use it as the location link instead?
+          <button type="button" onClick={promoteToLink} className={TEXT_BUTTON}>
+            Use it as the location link instead
           </button>
         </p>
       )}
 
       {!showUrl && !!location && !pastedUrlInAddress && (
-        <button
-          type="button"
-          onClick={reveal}
-          className="mt-1.5 inline-flex items-center gap-1 text-xs text-muted-foreground underline decoration-dotted underline-offset-2 transition-colors hover:text-foreground"
-        >
-          <Link2 className="h-3 w-3" />
+        <button type="button" onClick={reveal} className={`${TEXT_BUTTON} gap-1.5 type-support text-muted-foreground`}>
+          <Link2 className="h-4 w-4" aria-hidden="true" />
           Add a link
         </button>
       )}
 
       {showUrl && (
-        <div className="mt-2">
-          <Label htmlFor={urlId} className="text-xs text-muted-foreground">
-            Link (optional)
-          </Label>
-          <div className="mt-1 flex gap-2">
+        <div className="mt-3">
+          <Label htmlFor={urlId}>Link</Label>
+          <div className="mt-1.5 flex gap-2">
             <Input
               id={urlId}
               ref={urlRef}
@@ -134,7 +126,7 @@ const LocationField = ({
               <X className="h-4 w-4" />
             </Button>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1.5 type-support text-muted-foreground">
             A map pin, venue page, or meeting link. Guests see{" "}
             {url ? <span className="font-medium">{displayHost(url)}</span> : "the address"} as a link.
           </p>

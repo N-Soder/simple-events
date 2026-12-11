@@ -208,7 +208,7 @@ const EventPage = () => {
         safeStorage.set(manageKey(eventId), JSON.stringify({ rsvp_id: result.rsvp.id, manage_code: result.rsvp.manage_code }));
         return;
       } catch {
-        // Invalid manage link, continue
+        // Invalid edit link, continue
       }
     }
 
@@ -538,9 +538,9 @@ const EventPage = () => {
     return (
       <main id="main-content" className="min-h-[100dvh] bg-background">
         <AppHeader />
-        <div className="page-reading py-12 sm:py-16" role="alert">
+        <div className="page-reading py-16" role="alert">
           <h1 className="type-title">We couldn’t load this event</h1>
-          <p className="mt-2 type-support text-muted-foreground">Check your connection and try again.</p>
+          <p className="mt-3 text-muted-foreground">Check your connection and try again.</p>
           <Button className="mt-6" onClick={start}>Try again</Button>
         </div>
       </main>
@@ -571,7 +571,7 @@ const EventPage = () => {
 
   if (!authenticated && needsPassword) {
     return (
-      <main id="main-content" className="page-texture min-h-[100dvh] bg-background">
+      <main id="main-content" className="min-h-[100dvh] bg-background">
         <AppHeader />
         <div className="page-reading py-12 sm:py-16">
           <Section
@@ -735,7 +735,7 @@ const EventPage = () => {
   );
 
   return (
-    <main id="main-content" className="page-texture min-h-[100dvh] bg-background">
+    <main id="main-content" className="min-h-[100dvh] bg-background">
       <AppHeader />
       {event.banner_url && (
         // A 2:1 box, capped in height, holds the banner's place before it

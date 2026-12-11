@@ -29,9 +29,11 @@ interface SectionProps {
   variant?: SectionVariant;
   /**
    * 1 when the section is the whole page, such as the password form, so its
-   * heading is the page title; otherwise every section is an h2.
+   * heading is the page title; 3 when it sits inside another section, such as
+   * the event form under the dashboard's "Edit event". Otherwise an h2. Levels
+   * 2 and 3 look the same: the outline is for assistive tech, not for size.
    */
-  headingLevel?: 1 | 2;
+  headingLevel?: 1 | 2 | 3;
   /**
    * Folds the body away behind the heading until it is wanted. The section is
    * still in play while closed; only its controls are out of the way.
@@ -74,7 +76,7 @@ const Section = ({
     <p id={descriptionId} className={cn("type-support text-muted-foreground", headingLevel === 1 ? "mt-2" : "mt-1")}>{description}</p>
   ) : null;
 
-  const Heading = headingLevel === 1 ? "h1" : "h2";
+  const Heading = headingLevel === 1 ? "h1" : headingLevel === 3 ? "h3" : "h2";
   const headingClass = headingLevel === 1 ? "type-title" : "type-section";
   // A plain section's body belongs to its heading, so it sits closer than a
   // boxed form's fields do.

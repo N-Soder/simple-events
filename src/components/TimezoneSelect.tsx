@@ -36,11 +36,11 @@ const TimezoneSelect = ({ value, onChange, id }: TimezoneSelectProps) => {
           className="mt-1.5 w-full justify-between font-normal"
         >
           <span className="flex min-w-0 items-center gap-1.5">
-            <Globe className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <Globe className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span className="truncate">{prettyZone(value)}</span>
             {offset && <span className="shrink-0 text-muted-foreground">({offset})</span>}
           </span>
-          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
@@ -58,7 +58,7 @@ const TimezoneSelect = ({ value, onChange, id }: TimezoneSelectProps) => {
                     setOpen(false);
                   }}
                 >
-                  <Check className={cn("mr-2 h-4 w-4", zone === value ? "opacity-100" : "opacity-0")} />
+                  <Check className={cn("mr-2 h-4 w-4", zone === value ? "opacity-100" : "opacity-0")} aria-hidden="true" />
                   <span className="truncate">{prettyZone(zone)}</span>
                 </CommandItem>
               ))}
