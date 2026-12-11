@@ -28,7 +28,10 @@ function isPast(date: string, now = new Date()): boolean {
 
 const MyEventsPage = () => {
   const [events, setEvents] = useState<StoredEvent[]>(() => getMyEvents());
+  // The event stays set after the dialog closes, so its name is still there
+  // while the dialog animates out.
   const [eventToRemove, setEventToRemove] = useState<StoredEvent | null>(null);
+  const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
   usePageTitle(withSiteName("Your events"));
 
   const handleForget = (id: string) => {
@@ -83,7 +86,7 @@ const MyEventsPage = () => {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="min-w-52">
                         <DropdownMenuItem
-                          onSelect={() => setEventToRemove(event)}
+                          onSelect={() => { setEventToRemove(event); setRemoveDialogOpen(true); }}
                           className="text-destructive focus:bg-destructive/10 focus:text-destructive"
                         >
                           <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -122,7 +125,7 @@ const MyEventsPage = () => {
         </div>
       </div>
 
-      <AlertDialog open={eventToRemove !== null} onOpenChange={(open) => !open && setEventToRemove(null)}>
+      <AlertDialog open={removeDialogOpen} onOpenChange={setRemoveDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remove “{eventToRemove?.name}” from this list?</AlertDialogTitle>

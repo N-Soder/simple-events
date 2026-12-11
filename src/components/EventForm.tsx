@@ -145,8 +145,14 @@ const EventForm = ({
     set("banner", !enabled && storedBannerUrl ? null : undefined);
   };
 
-  const handleModeChange = (mode: BringListMode) => {
+  // The message follows the mode only once the mode really changes, so
+  // cancelling the over-claimed warning leaves both as they were.
+  const switchMode = (mode: BringListMode) => {
     set("bring_list_message", messageForMode(values.bring_list_message, mode));
+    set("bring_list_mode", mode);
+  };
+
+  const handleModeChange = (mode: BringListMode) => {
     const overcommitted = mode === "signup" && liveBringList?.items.some(
       (item) => item.committed_quantity > item.target_quantity,
     );
@@ -154,7 +160,7 @@ const EventForm = ({
       setPendingModeSwitch("signup");
       return;
     }
-    set("bring_list_mode", mode);
+    switchMode(mode);
   };
 
   return (
@@ -419,7 +425,7 @@ const EventForm = ({
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                set("bring_list_mode", "signup");
+                switchMode("signup");
                 setPendingModeSwitch(null);
               }}
             >

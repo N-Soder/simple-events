@@ -194,6 +194,39 @@ describe("AdminPage", () => {
     expect(screen.getByLabelText("Event name (required)")).toHaveValue("Renamed dinner");
   });
 
+  it("keeps an edit made while a save is still running, unsaved", async () => {
+    let finishSave: () => void = () => {};
+    updateEvent.mockImplementation(() => new Promise<void>((resolve) => { finishSave = resolve; }));
+    renderAdmin();
+
+    const nameInput = await screen.findByLabelText("Event name (required)");
+    fireEvent.change(nameInput, { target: { value: "Renamed dinner" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateEvent).toHaveBeenCalledTimes(1));
+
+    // The host keeps typing while the request is out.
+    fireEvent.change(screen.getByLabelText(/^Location/), { target: { value: "The boathouse" } });
+    getAdminEvent.mockResolvedValue({ ...eventData, event: { ...eventData.event, name: "Renamed dinner" } });
+    await act(async () => finishSave());
+
+    await waitFor(() => expect(getAdminEvent).toHaveBeenCalledTimes(2));
+    expect(screen.getByLabelText("Event name (required)")).toHaveValue("Renamed dinner");
+    expect(screen.getByLabelText(/^Location/)).toHaveValue("The boathouse");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateEvent).toHaveBeenCalledTimes(2));
+    expect(updateEvent.mock.calls[1][2]).toMatchObject({ location: "The boathouse" });
+  });
+
+  it("puts the site title back when the host leaves the dashboard", async () => {
+    document.title = "Simple Events";
+    const { unmount } = renderAdmin();
+    await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" });
+    expect(document.title).toBe("Midsummer garden dinner · Dashboard");
+    unmount();
+    expect(document.title).toBe("Simple Events");
+  });
+
   it("shows a missing name under the field, not in a toast, and saves nothing", async () => {
     render(
       <MemoryRouter initialEntries={["/admin/garden-dinner#token=host-token"]}>

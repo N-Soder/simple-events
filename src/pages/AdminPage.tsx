@@ -142,7 +142,6 @@ const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : "Check your connection and try again.";
 
 const DashboardSkeleton = () => {
-  usePageTitle(withSiteName("Dashboard"));
   return (
     <main id="main-content" className="min-h-[100dvh] bg-background" aria-busy="true" aria-label="Loading dashboard">
       <AppHeader measure="working" />
@@ -160,6 +159,10 @@ const DashboardSkeleton = () => {
 const AdminPage = () => {
   const { id = "" } = useParams<{ id: string }>();
   const { token, migrating } = useAdminToken(id);
+  // Only one component on screen may own the title: the dashboard sets its own
+  // once it mounts, and a second hook in its loading skeleton would leave
+  // "Dashboard" behind as the title to restore when the host leaves.
+  usePageTitle(migrating ? withSiteName("Dashboard") : null);
   // An old link is being rewritten in place; the page it lands on looks like this.
   if (migrating) return <DashboardSkeleton />;
   // Opening another admin link in this tab can change only the fragment, with
@@ -180,11 +183,13 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
   const [deleting, setDeleting] = useState(false);
   const [addingItem, setAddingItem] = useState(false);
   const [deletingRsvpId, setDeletingRsvpId] = useState<string | null>(null);
+  // The reply stays set after the dialog closes, so its name is still there
+  // while the dialog animates out.
   const [rsvpToRemove, setRsvpToRemove] = useState<Rsvp | null>(null);
+  const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
   const [deletingItemId, setDeletingItemId] = useState<string | null>(null);
   const formState = useEventForm(emptyEventForm());
   const { form } = formState;
-  const bringListEnabled = form.watch("bring_list_enabled");
   // "Dashboard" keeps the host's tab apart from the guest page open beside it.
   usePageTitle(data ? `${data.event.name} · Dashboard` : withSiteName("Dashboard"));
 
@@ -194,7 +199,11 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
    * lists and totals, so edits the host has not saved yet are left alone. A
    * quiet load keeps the page on screen while it fetches.
    */
-  const loadData = async ({ refresh = false, quiet = refresh }: { refresh?: boolean; quiet?: boolean } = {}) => {
+  const loadData = async ({
+    refresh = false,
+    quiet = refresh,
+    keepEditsSince,
+  }: { refresh?: boolean; quiet?: boolean; keepEditsSince?: EventFormValues } = {}) => {
     if (!id || !token) {
       setLoadFailure("invalid");
       setLoading(false);
@@ -206,7 +215,18 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
       setData(result);
       setLoadFailure(null);
       if (refresh) return;
+      // After a save the form stays editable while the request runs. Anything
+      // the host changed since pressing Save is put back on top of the server
+      // copy, still unsaved, rather than silently overwritten.
+      const current = form.getValues();
       form.reset(formValuesFor(result.event));
+      if (keepEditsSince) {
+        for (const key of Object.keys(current) as Array<keyof EventFormValues>) {
+          if (current[key] !== keepEditsSince[key]) {
+            form.setValue(key, current[key] as never, { shouldDirty: true });
+          }
+        }
+      }
       saveMyEvent({
         id: result.event.id,
         name: result.event.name,
@@ -242,6 +262,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
   const handleSave = async (values: EventFormOutput) => {
     if (!id || !data || saving) return;
     setSaving(true);
+    const sent = form.getValues();
     try {
       let bannerUrl: string | null | undefined;
       if (values.banner?.kind === "file") {
@@ -279,7 +300,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
 
       toast({ title: "Changes saved" });
       // Refill the form from what was saved, without blanking the page.
-      await loadData({ quiet: true });
+      await loadData({ quiet: true, keepEditsSince: sent });
     } catch (error) {
       toast({
         title: "Couldn't save your changes",
@@ -529,7 +550,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
                             Copy their edit link
                           </DropdownMenuItem>
                           <DropdownMenuItem
-                            onSelect={() => setRsvpToRemove(rsvp)}
+                            onSelect={() => { setRsvpToRemove(rsvp); setRemoveDialogOpen(true); }}
                             className="text-destructive focus:bg-destructive/10 focus:text-destructive"
                           >
                             <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -611,7 +632,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
       </div>
 
       {/* Opened from a reply's menu, which has closed by the time it shows. */}
-      <AlertDialog open={rsvpToRemove !== null} onOpenChange={(open) => { if (!open) setRsvpToRemove(null); }}>
+      <AlertDialog open={removeDialogOpen} onOpenChange={setRemoveDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remove {rsvpToRemove?.guest_name}’s reply?</AlertDialogTitle>
@@ -622,7 +643,7 @@ const AdminDashboard = ({ id, token }: { id: string; token: string }) => {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => { if (rsvpToRemove) void handleDeleteRsvp(rsvpToRemove.id); setRsvpToRemove(null); }}
+              onClick={() => { if (rsvpToRemove) void handleDeleteRsvp(rsvpToRemove.id); setRemoveDialogOpen(false); }}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Remove reply
