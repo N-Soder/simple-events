@@ -94,7 +94,7 @@ const GuestCounter = ({ id, label, singular, value, minimum, onChange }: GuestCo
 const GuestCountFields = ({ adults, kids, onAdultsChange, onKidsChange }: GuestCountFieldsProps) => (
   <div className="grid grid-cols-2 gap-3 sm:gap-4">
     <GuestCounter id="adult-count" label="Adults" singular="adult" value={adults} minimum={1} onChange={onAdultsChange} />
-    <GuestCounter id="child-count" label="Children" singular="child" value={kids} minimum={0} onChange={onKidsChange} />
+    <GuestCounter id="child-count" label="Kids" singular="kid" value={kids} minimum={0} onChange={onKidsChange} />
   </div>
 );
 

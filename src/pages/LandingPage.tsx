@@ -5,6 +5,7 @@ import AppHeader from "@/components/AppHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useEmailConfig } from "@/hooks/use-email-config";
+import { SITE_NAME, usePageTitle } from "@/hooks/use-page-title";
 import { REPO_URL } from "@/lib/links";
 import { getMyEvents } from "@/lib/myEvents";
 
@@ -13,7 +14,7 @@ const REASSURANCES = ["Guests only need the link", "Nothing to install", "Delete
 const STEPS = [
   ["01", "Add the details", "A date is enough to begin. Add a place, photo, password or bring list only if you need them."],
   ["02", "Send one link", "The page carries the plan. No app to download and no account to explain."],
-  ["03", "Get clear replies", "Guests RSVP by name and can change their answer later from their own link."],
+  ["03", "Get clear replies", "Guests reply by name and can change their answer later from their own link."],
 ];
 
 const LandingPage = () => {
@@ -21,6 +22,7 @@ const LandingPage = () => {
   const [name, setName] = useState("");
   const [savedCount] = useState(() => getMyEvents().length);
   const { emailEnabled } = useEmailConfig();
+  usePageTitle(SITE_NAME);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -30,7 +32,7 @@ const LandingPage = () => {
 
   return (
     <main id="main-content" className="page-texture flex min-h-[100dvh] flex-col bg-background">
-      <AppHeader showMyEvents={savedCount > 0} showGitHub />
+      <AppHeader showMyEvents={savedCount > 0} showGitHub measure="wide" />
 
       <section className="mx-auto w-full max-w-6xl flex-1 animate-rise px-4 pb-16 pt-14 text-center sm:px-6 sm:pb-20 sm:pt-24">
         <a
@@ -45,7 +47,7 @@ const LandingPage = () => {
           </span>
         </a>
 
-        <h1 id="landing-question" className="mx-auto mt-6 max-w-[13ch] text-5xl leading-none tracking-[-0.03em] sm:text-6xl lg:text-7xl">
+        <h1 id="landing-question" className="type-display mx-auto mt-6 max-w-[13ch]">
           What are you planning?
         </h1>
         <p className="mx-auto mt-6 max-w-[34ch] text-lg leading-8 text-muted-foreground sm:text-xl">

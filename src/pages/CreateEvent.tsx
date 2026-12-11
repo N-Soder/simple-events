@@ -3,13 +3,14 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { CalendarDays, Clock, Eye, Image, LockKeyhole, Plus, ShieldCheck, UtensilsCrossed, X } from "lucide-react";
+import { CalendarDays, Clock, Eye, LockKeyhole, Plus, X } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
+import { usePageTitle, withSiteName } from "@/hooks/use-page-title";
 import { adminTokenHash } from "@/lib/adminToken";
 import { createEvent, uploadBanner } from "@/lib/api";
 import MarkdownEditor from "@/components/MarkdownEditor";
@@ -53,6 +54,7 @@ type FormData = z.infer<typeof schema>;
 const Index = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  usePageTitle(withSiteName("New event"));
   const [requirePassword, setRequirePassword] = useState(false);
   const [embedPassword, setEmbedPassword] = useState(true);
   const [bringListEnabled, setBringListEnabled] = useState(false);
@@ -189,8 +191,8 @@ const Index = () => {
     } catch (err: unknown) {
       // A bot-check token only works once, so get a new one for the retry.
       emailRef.current?.reset();
-      const message = err instanceof Error ? err.message : "Something went wrong";
-      toast({ title: "Error creating event", description: message, variant: "destructive" });
+      const message = err instanceof Error ? err.message : "Check your connection and try again.";
+      toast({ title: "Couldn't create the event", description: message, variant: "destructive" });
     } finally {
       setIsSubmitting(false);
     }
@@ -205,25 +207,20 @@ const Index = () => {
 
   return (
     <main id="main-content" className="page-texture min-h-[100dvh] bg-background">
-      <AppHeader backTo="/" backLabel="Home" showMyEvents />
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-16 lg:py-16">
-        <header className="lg:sticky lg:top-10 lg:self-start">
+      <AppHeader backTo="/" backLabel="Home" showMyEvents measure="working" />
+      <div className="page-working py-10 sm:py-14">
+        <header className="mb-8">
           <p className="eyebrow">New event</p>
-          <h1 className="mt-4 text-4xl leading-tight tracking-[-0.025em] sm:text-5xl">Start with the plan.</h1>
+          <h1 className="type-title mt-4">Start with the plan.</h1>
           <p className="mt-4 leading-7 text-muted-foreground">
             Enter the main details, then add a banner photo, privacy settings, and other useful extras.
+            You’ll get one guest link to share and one private link for managing replies.
           </p>
-          <div className="mt-8 hidden border-t border-border pt-5 text-sm text-muted-foreground lg:block">
-            <p className="font-medium text-foreground">What happens next</p>
-            <p className="mt-2 leading-6">You’ll get one guest link to share and one private link for managing replies.</p>
-          </div>
         </header>
 
         <form onSubmit={handleSubmit(onSubmit, handleInvalid)} className="min-w-0 space-y-5 pb-24 sm:pb-0" noValidate>
           <FormSection
             id="details-heading"
-            number="01"
-            icon={CalendarDays}
             title="Event details"
             description="Only the event name and date are required."
           >
@@ -284,8 +281,6 @@ const Index = () => {
 
           <ToggleSection
             id="banner-heading"
-            number="02"
-            icon={Image}
             title="Event banner"
             description="Add a wide photo to the top of the guest page."
             switchId="banner-enabled"
@@ -298,8 +293,6 @@ const Index = () => {
 
           <ToggleSection
             id="bring-list-heading"
-            number="03"
-            icon={UtensilsCrossed}
             title="Bring list"
             description="Coordinate food, drinks, or anything else guests can contribute."
             switchId="bring-list"
@@ -316,7 +309,7 @@ const Index = () => {
                   ariaLabel="Message for guests"
                   value={bringListMessage}
                   onChange={setBringListMessage}
-                  placeholder="Message shown above the bring list..."
+                  placeholder="Message shown above the bring list…"
                   rows={2}
                 />
               </div>
@@ -325,7 +318,7 @@ const Index = () => {
                 <div className="mt-1.5 flex gap-2">
                   <Input id="new-bring-item" placeholder={bringListMode === "signup" ? "Dessert, drinks, side dish" : "Salad, drinks, dessert"} value={newItem} onChange={(event) => setNewItem(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addItem(); } }} className="flex-1" />
                   {bringListMode === "signup" && <Input type="number" min={1} max={20} value={newItemQty} onChange={(event) => setNewItemQty(parseInt(event.target.value) || 1)} className="w-20" aria-label="Number of slots" />}
-                  <Button type="button" variant="outline" size="icon" onClick={addItem} aria-label="Add bring-list item"><Plus /></Button>
+                  <Button type="button" variant="outline" size="icon" onClick={addItem} aria-label="Add bring list item"><Plus /></Button>
                 </div>
                 {bringItems.length > 0 && (
                   <ul className="mt-3 divide-y divide-border rounded-md border border-border">
@@ -343,8 +336,6 @@ const Index = () => {
 
           <DisclosureSection
             id="access-heading"
-            number="04"
-            icon={ShieldCheck}
             title="Access & privacy"
             description="Control passwords and what guests can see about other replies."
             open={accessOpen}

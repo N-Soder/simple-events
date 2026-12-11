@@ -45,7 +45,7 @@ const TimezoneSelect = ({ value, onChange, id }: TimezoneSelectProps) => {
       </PopoverTrigger>
       <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
         <Command>
-          <CommandInput placeholder="Search time zones..." />
+          <CommandInput placeholder="Search time zones…" />
           <CommandList>
             <CommandEmpty>No time zone found.</CommandEmpty>
             <CommandGroup>

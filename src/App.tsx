@@ -15,7 +15,7 @@ const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
 
 const PageFallback = () => (
   <main className="min-h-[100dvh] bg-background" aria-busy="true" aria-label="Loading page">
-    <div className="mx-auto max-w-4xl px-4 py-14 sm:px-6">
+    <div className="page-reading py-14">
       <Skeleton className="h-4 w-24" />
       <Skeleton className="mt-5 h-12 w-2/3" />
       <Skeleton className="mt-5 h-5 w-1/2" />

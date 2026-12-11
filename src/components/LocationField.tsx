@@ -111,7 +111,7 @@ const LocationField = ({
               ref={urlRef}
               type="url"
               inputMode="url"
-              placeholder="https://maps.app.goo.gl/..."
+              placeholder="https://maps.app.goo.gl/…"
               value={url}
               onChange={(e) => onUrlChange(e.target.value)}
               onBlur={(e) => {

@@ -188,7 +188,7 @@ const BringListSection = ({
                   <label htmlFor={`bring-note-${item.id}`} className="sr-only">Note for {item.item_name}</label>
                   <Input
                     id={`bring-note-${item.id}`}
-                    placeholder="Add a note... (optional)"
+                    placeholder="Add a note… (optional)"
                     value={selectedNotes.get(item.id) ?? ""}
                     onChange={(e) => onUpdateNote(item.id, e.target.value)}
                     maxLength={150}
@@ -230,7 +230,7 @@ const BringListSection = ({
           <p className="text-sm text-muted-foreground">Bringing something else?</p>
           <div className="flex gap-2">
             <Input
-              placeholder="Add your own item..."
+              placeholder="Add your own item…"
               value={customItemInput}
               onChange={(e) => onCustomItemInputChange(e.target.value)}
               onKeyDown={(e) => {

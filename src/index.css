@@ -4,7 +4,9 @@
 
 @layer base {
   :root {
-    --background: 40 33% 98%;
+    color-scheme: light;
+
+    --background: 40 10% 99%;
     --foreground: 220 20% 14%;
 
     --card: 0 0% 100%;
@@ -13,14 +15,14 @@
     --popover: 0 0% 100%;
     --popover-foreground: 220 20% 14%;
 
-    --primary: 150 45% 38%;
+    --primary: 150 45% 34%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 40 30% 94%;
     --secondary-foreground: 220 20% 14%;
 
     --muted: 40 20% 95%;
-    --muted-foreground: 220 10% 46%;
+    --muted-foreground: 220 10% 44%;
 
     --accent: 30 60% 94%;
     --accent-foreground: 30 50% 30%;
@@ -29,58 +31,10 @@
     --destructive-foreground: 0 0% 100%;
 
     --border: 40 15% 89%;
-    --input: 40 15% 89%;
-    --ring: 150 45% 38%;
+    --input: 40 15% 55%;
+    --ring: 150 45% 34%;
 
     --radius: 0.75rem;
-
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
-  }
-
-  .dark {
-    --background: 220 20% 8%;
-    --foreground: 40 20% 95%;
-
-    --card: 220 18% 12%;
-    --card-foreground: 40 20% 95%;
-
-    --popover: 220 18% 12%;
-    --popover-foreground: 40 20% 95%;
-
-    --primary: 150 45% 45%;
-    --primary-foreground: 0 0% 100%;
-
-    --secondary: 220 15% 18%;
-    --secondary-foreground: 40 20% 95%;
-
-    --muted: 220 15% 18%;
-    --muted-foreground: 220 10% 60%;
-
-    --accent: 30 30% 20%;
-    --accent-foreground: 30 50% 80%;
-
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 220 15% 20%;
-    --input: 220 15% 20%;
-    --ring: 150 45% 45%;
-
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
   }
 }
 
@@ -115,6 +69,63 @@
   }
 }
 
+/*
+ * The design system's named sizes. Components reach for these names, never for
+ * a raw text size or max width, so a new screen picks up the same scale and the
+ * same two page widths without anyone having to remember the numbers.
+ *
+ * Type roles (face, size, weight and leading in one class):
+ *   .type-display  the event name and the landing question; clamp() so a long
+ *                  name never makes the page wider than a phone
+ *   .type-title    the one h1 on every other page
+ *   .type-section  every h2 inside a page; sans, because the serif is kept for
+ *                  names and page titles
+ *   .type-body     paragraphs, list rows, inputs
+ *   .type-support  help text, metadata, secondary rows; 14px is the floor for
+ *                  anything a person reads to act
+ *
+ * Page measures (centred, with the side gutter, so a header and the page under
+ * it line up when they use the same one):
+ *   .page-reading  672px: guest page, created, Your events, privacy, errors
+ *   .page-working  768px: the create form and the dashboard
+ *
+ * Radius: rounded-lg for sections and dialogs, rounded-md for controls,
+ * rounded-full for badges and switches. Sections carry no shadow.
+ */
+@layer components {
+  .type-display {
+    font-family: 'DM Serif Display', serif;
+    font-weight: 400;
+    font-size: clamp(2.25rem, 1.5rem + 3.5vw, 3.5rem);
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+  }
+
+  .type-title {
+    @apply font-serif text-[1.75rem] font-normal leading-tight tracking-[-0.02em] sm:text-[2.25rem];
+  }
+
+  .type-section {
+    @apply font-sans text-lg font-semibold leading-7 tracking-normal;
+  }
+
+  .type-body {
+    @apply font-sans text-base leading-7;
+  }
+
+  .type-support {
+    @apply font-sans text-sm leading-6;
+  }
+
+  .page-reading {
+    @apply mx-auto w-full max-w-2xl px-4 sm:px-6;
+  }
+
+  .page-working {
+    @apply mx-auto w-full max-w-3xl px-4 sm:px-6;
+  }
+}
+
 @layer components {
   .page-texture {
     background-image:
@@ -124,11 +135,6 @@
 
   .eyebrow {
     @apply font-sans text-xs font-semibold uppercase tracking-[0.16em] text-primary;
-  }
-
-  .surface-panel {
-    @apply rounded-lg border border-border/80 bg-card/90;
-    box-shadow: 0 1.25rem 3rem -2.5rem hsl(var(--foreground) / 0.24);
   }
 
   .field-error {

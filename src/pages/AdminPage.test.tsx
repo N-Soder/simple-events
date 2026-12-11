@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { BrowserRouter, MemoryRouter, Route, Routes } from "react-router-dom";
 import { vi } from "vitest";
 
+import { Toaster } from "@/components/ui/toaster";
 import AdminPage from "./AdminPage";
 
 const { getAdminEvent, updateEvent, adminAddBringItem } = vi.hoisted(() => ({
@@ -77,6 +78,24 @@ const renderAdmin = () =>
   );
 
 describe("AdminPage", () => {
+  it("names what failed in an error toast and keeps the server's reason", async () => {
+    updateEvent.mockRejectedValue(new Error("Event date is too far away"));
+    render(
+      <MemoryRouter initialEntries={["/admin/garden-dinner#token=host-token"]}>
+        <Toaster />
+        <Routes>
+          <Route path="/admin/:id" element={<AdminPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" });
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+    expect(await screen.findByText("Couldn't save your changes")).toBeInTheDocument();
+    expect(screen.getByText("Event date is too far away")).toBeInTheDocument();
+    expect(screen.queryByText("Error")).not.toBeInTheDocument();
+  });
+
+
   beforeEach(() => {
     getAdminEvent.mockReset();
     getAdminEvent.mockResolvedValue(eventData);
@@ -89,8 +108,9 @@ describe("AdminPage", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Midsummer garden dinner" })).toBeInTheDocument();
     expect(screen.getByText("Host dashboard")).toBeInTheDocument();
+    expect(document.title).toBe("Midsummer garden dinner · Dashboard");
     expect(screen.getByText("3 people coming")).toBeInTheDocument();
-    expect(screen.getAllByText(/1 child/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/1 kid\b/).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "View guest page" })[0]).toHaveAttribute(
       "href",
       "/event/garden-dinner",
@@ -106,7 +126,7 @@ describe("AdminPage", () => {
     const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
     expect(headings).toEqual([
       "Share your event",
-      "Guest responses",
+      "Replies",
       "Event details",
       "Event banner",
       "Bring list",
@@ -144,7 +164,7 @@ describe("AdminPage", () => {
 
     adminAddBringItem.mockResolvedValue({});
     fireEvent.change(screen.getByPlaceholderText("Salad, drinks, dessert"), { target: { value: "Bread" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add bring-list item" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add bring list item" }));
 
     await waitFor(() => expect(getAdminEvent).toHaveBeenCalledTimes(2));
     expect(screen.getByLabelText("Event name")).toHaveValue("Renamed dinner");

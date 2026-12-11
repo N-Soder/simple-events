@@ -337,7 +337,7 @@ const BannerField = ({ initialUrl = null, onChange, label = "Banner photo (optio
               {busy ? (
                 <>
                   <Loader2 className="mb-2 h-6 w-6 animate-spin text-muted-foreground" aria-hidden="true" />
-                  <span className="text-sm text-muted-foreground">Preparing image...</span>
+                  <span className="text-sm text-muted-foreground">Preparing image…</span>
                 </>
               ) : (
                 <>
